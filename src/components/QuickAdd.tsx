@@ -383,8 +383,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const dstCurrLabel = dstAccountObj ? normalizeCurrency(dstAccountObj.currency) : 'USD'
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-end md:items-center justify-center p-4">
-      <div className="bg-zinc-900 w-full max-w-lg rounded-2xl p-5 border border-zinc-800 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
+      <div className="bg-zinc-900 w-full max-w-lg rounded-2xl p-5 pb-28 md:pb-5 border border-zinc-800 max-h-[82dvh] overflow-y-auto overscroll-contain">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-medium">Registro rápido</h3>
           <button onClick={() => setOpen(false)} className="text-zinc-400">✕</button>
