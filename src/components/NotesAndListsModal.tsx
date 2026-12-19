@@ -349,7 +349,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
 
   return (
     <div className="fixed inset-0 bg-black/70 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
-      <div className="bg-zinc-900 w-full max-w-xl rounded-2xl p-5 pb-24 md:pb-5 border border-zinc-800 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-4">
+      <div className="ios-glass-modal w-full max-w-xl rounded-3xl p-5 pb-24 md:pb-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-4">
         {/* Cabecera */}
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-lg font-medium">Notas y listas</h3>
