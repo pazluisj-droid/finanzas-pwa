@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import InstitutionLogo from '@/components/InstitutionLogo'
 import {
   ALL_CURRENCIES,
   convertCurrency,
@@ -570,8 +571,12 @@ export default function Cuentas() {
                 key={acc.id}
                 className="ios-glass-card rounded-2xl p-4 flex items-center justify-between gap-3"
               >
-                <div className="flex items-start gap-3">
-                  <div>
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="shrink-0 mt-0.5">
+                    <InstitutionLogo name={meta.displayName} size="md" />
+                  </div>
+
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-base">{meta.displayName}</span>
                       <span className="text-[11px] bg-white/[0.08] border border-white/10 text-zinc-200 px-2 py-0.5 rounded-md">
