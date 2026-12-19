@@ -137,7 +137,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       const usdAcc = foreignAccounts.find((a) => normalizeCurrency(a.currency) === 'USD')
       setDestAccountId(usdAcc?.id || foreignAccounts[0]?.id || accounts[0]?.id || '')
     }
-  }, [open, accounts])
+  }, [open, accounts, selectedAccountId, sourceAccountId, destAccountId, bsAccounts, foreignAccounts])
 
   useEffect(() => {
     if (/\b(intervenci[oó]n|menudeo|mesa(\s+de)?\s*cambio|comprar\s+d[oó]lares|divisas?)\b/i.test(text)) {
@@ -305,12 +305,12 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   const modalNode = open ? (
     <div
-      className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1000] isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
       onClick={() => setOpen(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-3xl p-5 bg-[#12141b]/95 border border-white/15 shadow-2xl max-h-[88dvh] overflow-y-auto overscroll-contain text-white"
+        className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain text-white"
       >
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-medium">Registro rápido</h3>
@@ -323,14 +323,14 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         <div className="relative grid grid-cols-3 bg-white/[0.07] border border-white/10 p-1 rounded-xl mb-4">
           <div
             aria-hidden="true"
-            className="absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-lg bg-white/95 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="ios-pill-thumb absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-lg bg-white/95 shadow-sm"
             style={{ transform: `translateX(${activeTabIndex * 100}%)` }}
           />
           <button
             type="button"
             onClick={() => setTxType('gasto')}
             className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              txType === 'gasto' ? 'text-red-600' : 'text-zinc-300 hover:text-white'
+              txType === 'gasto' ? 'text-red-600' : 'text-white/80 hover:text-white'
             }`}
           >
             - Gasto
@@ -342,7 +342,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               setIsPagoMovil(false)
             }}
             className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              txType === 'ingreso' ? 'text-emerald-700' : 'text-zinc-300 hover:text-white'
+              txType === 'ingreso' ? 'text-emerald-700' : 'text-white/80 hover:text-white'
             }`}
           >
             + Ingreso
@@ -354,7 +354,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               setIsPagoMovil(false)
             }}
             className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              txType === 'divisas' ? 'text-sky-700' : 'text-zinc-300 hover:text-white'
+              txType === 'divisas' ? 'text-sky-700' : 'text-white/80 hover:text-white'
             }`}
           >
             ⇄ Divisas
@@ -613,7 +613,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Registro rápido"
-        className="fixed bottom-24 right-5 bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 text-2xl shadow-2xl z-40 flex items-center justify-center transition-transform active:scale-95"
+        className="fixed bottom-24 right-5 left-auto bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 text-2xl shadow-2xl z-[900] flex items-center justify-center transition-transform active:scale-95"
       >
         +
       </button>

@@ -39,7 +39,6 @@ export default function Home() {
   const [rates, setRates] = useState<ExchangeRates>(DEFAULT_RATES)
   const [displayCurrency, setDisplayCurrency] = useState<Currency>('USD')
 
-  // Modal Notas y Listas (portal encima de todo)
   const [mounted, setMounted] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
   const [notesTab, setNotesTab] = useState<'notas' | 'compras'>('notas')
@@ -48,19 +47,16 @@ export default function Home() {
   const [shoppingList, setShoppingList] = useState<ShoppingItem[]>([])
   const [shoppingInput, setShoppingInput] = useState('')
 
-  // Entradas para editar tasas manualmente
   const [usdBsInput, setUsdBsInput] = useState('')
   const [eurBsInput, setEurBsInput] = useState('')
   const [usdCopInput, setUsdCopInput] = useState('')
   const [usdtBsInput, setUsdtBsInput] = useState('')
   const [showRatesEditor, setShowRatesEditor] = useState(false)
 
-  // Calculadora rápida de conversión en Inicio (puntos de miles + coma decimal)
   const [calcAmount, setCalcAmount] = useState('100')
   const [fromCurr, setFromCurr] = useState<Currency>('USD')
   const [toCurr, setToCurr] = useState<Currency>('BS')
 
-  // Calculadora de fondeo con tarjeta USD hacia Binance
   const [cardAmountInput, setCardAmountInput] = useState('100')
   const [bankFeePct, setBankFeePct] = useState('1,5')
   const [binanceFeePct, setBinanceFeePct] = useState('4,1')
@@ -308,12 +304,12 @@ export default function Home() {
 
   const notesModalNode = notesOpen ? (
     <div
-      className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1000] isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
       onClick={() => setNotesOpen(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-3xl p-5 bg-[#12141b]/95 border border-white/15 shadow-2xl max-h-[86dvh] flex flex-col text-white"
+        className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[86dvh] flex flex-col text-white"
       >
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-medium">Notas y listas</h3>
@@ -326,18 +322,17 @@ export default function Home() {
           </button>
         </div>
 
-        {/* 2 columnas exactas sin hueco + píldora deslizante fluida */}
         <div className="relative grid grid-cols-2 bg-white/[0.07] border border-white/10 p-1 rounded-xl mb-4 shrink-0">
           <div
             aria-hidden="true"
-            className="absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="ios-pill-thumb absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm"
             style={{ transform: `translateX(${notesTab === 'compras' ? '100%' : '0%'})` }}
           />
           <button
             type="button"
             onClick={() => setNotesTab('notas')}
             className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              notesTab === 'notas' ? 'text-zinc-950' : 'text-zinc-300 hover:text-white'
+              notesTab === 'notas' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
             }`}
           >
             Notas rápidas
@@ -346,7 +341,7 @@ export default function Home() {
             type="button"
             onClick={() => setNotesTab('compras')}
             className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              notesTab === 'compras' ? 'text-zinc-950' : 'text-zinc-300 hover:text-white'
+              notesTab === 'compras' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
             }`}
           >
             Listas de compras
@@ -474,7 +469,6 @@ export default function Home() {
         <p className="text-sm text-zinc-400">Patrimonio total</p>
       </div>
 
-      {/* Divisas a la izquierda con pill deslizante y Notas / Listas a la derecha */}
       <div className="flex items-center justify-between gap-2 mb-3">
         <SegmentedGlassControl
           ariaLabel="Moneda de visualización"
@@ -499,7 +493,6 @@ export default function Home() {
         Disponible real: {formatMoney(realAvailableInDisplay, displayCurrency)}
       </p>
 
-      {/* Totales por divisa */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
         <div className="ios-glass-surface rounded-2xl p-4">
           <p className="text-xs text-zinc-400">BS</p>
@@ -523,7 +516,6 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Tasas de referencia */}
       <div className="ios-glass-surface rounded-2xl p-4 mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -598,7 +590,6 @@ export default function Home() {
         )}
       </div>
 
-      {/* Calculadora rápida de conversión */}
       <div className="ios-glass-surface rounded-2xl p-4 mb-6">
         <div className="flex items-center justify-between mb-3">
           <div>
@@ -670,7 +661,6 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Calculadora de fondeo con tarjeta USD -> Binance */}
       <div className="ios-glass-surface rounded-2xl p-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div>

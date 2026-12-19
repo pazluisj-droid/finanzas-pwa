@@ -51,7 +51,8 @@ export default function BottomNav() {
   return (
     <nav
       aria-label="Navegación principal"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-lg z-[900] pointer-events-none"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      className="fixed bottom-3 inset-x-0 mx-auto w-[calc(100%-1.5rem)] max-w-lg z-[950] pointer-events-none"
     >
       <div
         ref={navRef}
@@ -59,7 +60,7 @@ export default function BottomNav() {
       >
         <div
           aria-hidden="true"
-          className="absolute top-1.5 bottom-1.5 rounded-xl bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="ios-pill-thumb absolute top-1.5 bottom-1.5 rounded-xl bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
           style={{
             left: `${pill.left}px`,
             width: `${pill.width}px`,

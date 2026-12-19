@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import QuickAdd from '@/components/QuickAdd'
@@ -246,6 +247,7 @@ function formatDateDDMMYYYY(rawDate: string): string {
 
 export default function Movimientos() {
   const router = useRouter()
+  const [mounted, setMounted] = useState(false)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [filter, setFilter] = useState<'todos' | 'gasto' | 'ingreso'>('todos')
@@ -254,7 +256,6 @@ export default function Movimientos() {
   const [selectedMonth, setSelectedMonth] = useState<string>('all')
   const [loading, setLoading] = useState(true)
 
-  // Modal / formulario de edición directa
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
   const [editType, setEditType] = useState<'gasto' | 'ingreso'>('gasto')
   const [editAccountId, setEditAccountId] = useState('')
@@ -308,6 +309,7 @@ export default function Movimientos() {
   }
 
   useEffect(() => {
+    setMounted(true)
     loadData()
   }, [])
 
@@ -501,6 +503,106 @@ export default function Movimientos() {
 
   if (loading) return <div className="ios-ambient-bg min-h-dvh p-6 text-zinc-400">Cargando movimientos...</div>
 
+  const editModalNode = editingTx ? (
+    <div
+      className="fixed inset-0 z-[1000] isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      onClick={() => setEditingTx(null)}
+    >
+      <form
+        onSubmit={handleSaveEdit}
+        onClick={(e) => e.stopPropagation()}
+        className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-3 text-white"
+      >
+        <div className="flex items-center justify-between mb-1">
+          <h3 className="text-lg font-medium">Editar movimiento</h3>
+          <button
+            type="button"
+            onClick={() => setEditingTx(null)}
+            className="text-zinc-400 hover:text-white px-2"
+          >
+            ✕
+          </button>
+        </div>
+
+        <SegmentedGlassControl
+          ariaLabel="Tipo de movimiento"
+          options={editTypeOptions}
+          value={editType}
+          onChange={setEditType}
+          className="grid grid-cols-2 w-full"
+        />
+
+        <div>
+          <label className="block text-[11px] text-zinc-400 mb-1">Cuenta / banco</label>
+          <select
+            value={editAccountId}
+            onChange={(e) => setEditAccountId(e.target.value)}
+            className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+          >
+            {accounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.name} ({normalizeCurrency(acc.currency)})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={editAmountInput}
+              onChange={(e) => setEditAmountInput(sanitizeDecimalInput(e.target.value))}
+              required
+              className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
+            <input
+              type="date"
+              value={editDate}
+              onChange={(e) => setEditDate(e.target.value)}
+              required
+              className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[11px] text-zinc-400 mb-1">Concepto o descripción</label>
+          <input
+            type="text"
+            value={editConcept}
+            onChange={(e) => setEditConcept(e.target.value)}
+            placeholder="Ej. Farmacia, café, pago..."
+            className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+          />
+        </div>
+
+        <div className="flex gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setEditingTx(null)}
+            className="px-4 py-3 rounded-xl bg-white/[0.06] border border-white/10 text-zinc-300 text-sm"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={savingEdit}
+            className="flex-1 bg-white/95 text-zinc-950 rounded-xl py-3 text-sm font-medium disabled:opacity-50"
+          >
+            {savingEdit ? 'Guardando...' : 'Guardar cambios'}
+          </button>
+        </div>
+      </form>
+    </div>
+  ) : null
+
   return (
     <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="mb-6">
@@ -508,7 +610,6 @@ export default function Movimientos() {
         <p className="text-sm text-zinc-400 mt-1">Historial de gastos e ingresos</p>
       </div>
 
-      {/* Filtros por tipo, mes, año y banco/cuenta */}
       <div className="space-y-3 mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SegmentedGlassControl
@@ -594,7 +695,7 @@ export default function Movimientos() {
                       key={tx.id}
                       className="ios-glass-card rounded-2xl p-4 flex items-start sm:items-center justify-between gap-3"
                     >
-                      <div className="space-y-1">
+                      <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-medium text-base">
                             {meta.concept || (isExpense ? 'Gasto' : 'Ingreso')}
@@ -612,16 +713,14 @@ export default function Movimientos() {
                         </div>
 
                         {meta.isPagoMovil && (
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-300 pt-0.5">
+                          <div className="flex flex-col gap-0.5 text-xs text-zinc-300 pt-0.5">
                             <span>
                               Monto: <strong>{formatMoney(meta.baseAmount, displayCurr)}</strong>
                             </span>
-                            <span className="text-zinc-500">|</span>
                             <span className="text-amber-300">
                               Comisión ({meta.feePctLabel}):{' '}
                               <strong>{formatMoney(meta.feeAmount, displayCurr)}</strong>
                             </span>
-                            <span className="text-zinc-500">|</span>
                             <span className="text-white">
                               Total: <strong>{formatMoney(meta.totalAmount, displayCurr)}</strong>
                             </span>
@@ -629,19 +728,21 @@ export default function Movimientos() {
                         )}
 
                         {meta.isFxPurchase && (
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-300 pt-0.5">
+                          <div className="flex flex-col gap-0.5 text-xs text-zinc-300 pt-0.5">
                             <span>
-                              Acreditado: <strong className="text-emerald-400">+{formatMoney(meta.fxUsdPurchased, meta.fxDstCurrency)}</strong> → {meta.fxDstName}
+                              Acreditado:{' '}
+                              <strong className="text-emerald-400">
+                                +{formatMoney(meta.fxUsdPurchased, meta.fxDstCurrency)}
+                              </strong>{' '}
+                              → {meta.fxDstName}
                             </span>
-                            <span className="text-zinc-500">|</span>
                             <span>
                               Base BS: <strong>{formatMoney(meta.fxBaseBs, 'BS')}</strong>
                             </span>
-                            <span className="text-zinc-500">|</span>
                             <span className="text-amber-300">
-                              Comisión ({fxInfo.pct}): <strong>{formatMoney(meta.fxFeeBs, 'BS')}</strong>
+                              Comisión ({fxInfo.pct}):{' '}
+                              <strong>{formatMoney(meta.fxFeeBs, 'BS')}</strong>
                             </span>
-                            <span className="text-zinc-500">|</span>
                             <span className="text-white">
                               Total debitado: <strong>{formatMoney(meta.fxTotalBs, 'BS')}</strong>
                             </span>
@@ -689,104 +790,8 @@ export default function Movimientos() {
         </div>
       )}
 
-      {/* Modal de edición directa */}
-      {editingTx && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
-          <form
-            onSubmit={handleSaveEdit}
-            className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 pb-28 md:pb-5 max-h-[82dvh] overflow-y-auto overscroll-contain space-y-3"
-          >
-            <div className="flex items-center justify-between mb-1">
-              <h3 className="text-lg font-medium">Editar movimiento</h3>
-              <button
-                type="button"
-                onClick={() => setEditingTx(null)}
-                className="text-zinc-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            <SegmentedGlassControl
-              ariaLabel="Tipo de movimiento"
-              options={editTypeOptions}
-              value={editType}
-              onChange={setEditType}
-              className="grid grid-cols-2 w-full"
-            />
-
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Cuenta / banco</label>
-              <select
-                value={editAccountId}
-                onChange={(e) => setEditAccountId(e.target.value)}
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              >
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} ({normalizeCurrency(acc.currency)})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={editAmountInput}
-                  onChange={(e) => setEditAmountInput(sanitizeDecimalInput(e.target.value))}
-                  required
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
-                <input
-                  type="date"
-                  value={editDate}
-                  onChange={(e) => setEditDate(e.target.value)}
-                  required
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Concepto o descripción</label>
-              <input
-                type="text"
-                value={editConcept}
-                onChange={(e) => setEditConcept(e.target.value)}
-                placeholder="Ej. Farmacia, café, pago..."
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingTx(null)}
-                className="px-4 py-3 rounded-xl bg-white/[0.06] text-zinc-300 text-sm"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={savingEdit}
-                className="flex-1 bg-white/95 text-zinc-950 rounded-xl py-3 text-sm font-medium disabled:opacity-50"
-              >
-                {savingEdit ? 'Guardando...' : 'Guardar cambios'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       <QuickAdd accounts={accounts} onSaved={loadData} />
+      {mounted && editModalNode ? createPortal(editModalNode, document.body) : null}
     </div>
   )
 }
