@@ -184,12 +184,10 @@ export default function Home() {
 
   const realAvailableInDisplay = totalInDisplay - plannedInDisplay
 
-  // Cálculo calculadora general
   const parsedCalcAmount = parseCommaNumber(calcAmount)
   const convertedCalcValue =
     parsedCalcAmount > 0 ? convertCurrency(parsedCalcAmount, fromCurr, toCurr, rates) : 0
 
-  // Cálculo fondeo tarjeta USD -> Binance
   const baseCardUsd = parseCommaNumber(cardAmountInput)
   const bankPct = Math.max(0, parseCommaNumber(bankFeePct)) / 100
   const binancePct = Math.min(0.99, Math.max(0, parseCommaNumber(binanceFeePct)) / 100)
@@ -209,34 +207,36 @@ export default function Home() {
 
   return (
     <div className="p-4 md:p-6 pb-28">
-      {/* Encabezado, botón Notas/Listas y selector de moneda de visualización */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
+      <div className="mb-2">
         <p className="text-sm text-zinc-400">Patrimonio total</p>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setNotesOpen(true)}
-            className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium px-3.5 py-1.5 rounded-xl transition-colors"
-          >
-            Notas / Listas
-          </button>
-          <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
-            {DISPLAY_CURRENCIES.map((curr) => (
-              <button
-                key={curr}
-                type="button"
-                onClick={() => handleChangeDisplayCurrency(curr)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                  displayCurrency === curr
-                    ? 'bg-white text-black'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {curr}
-              </button>
-            ))}
-          </div>
+      </div>
+
+      {/* Divisas a la izquierda y Notas / Listas pegada a la derecha */}
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800 overflow-x-auto">
+          {DISPLAY_CURRENCIES.map((curr) => (
+            <button
+              key={curr}
+              type="button"
+              onClick={() => handleChangeDisplayCurrency(curr)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors shrink-0 ${
+                displayCurrency === curr
+                  ? 'bg-white text-black'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {curr}
+            </button>
+          ))}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setNotesOpen(true)}
+          className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium px-3.5 py-2 rounded-xl transition-colors shrink-0 ml-auto"
+        >
+          Notas / Listas
+        </button>
       </div>
 
       <h1 className="text-4xl md:text-5xl font-light mb-2">
@@ -300,7 +300,7 @@ export default function Home() {
                 step="any"
                 value={usdBsInput}
                 onChange={(e) => setUsdBsInput(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-sm outline-none"
+                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-base outline-none"
               />
             </div>
             <div>
@@ -310,7 +310,7 @@ export default function Home() {
                 step="any"
                 value={eurBsInput}
                 onChange={(e) => setEurBsInput(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-sm outline-none"
+                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-base outline-none"
               />
             </div>
             <div>
@@ -320,7 +320,7 @@ export default function Home() {
                 step="any"
                 value={usdCopInput}
                 onChange={(e) => setUsdCopInput(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-sm outline-none"
+                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-base outline-none"
               />
             </div>
             <div>
@@ -330,7 +330,7 @@ export default function Home() {
                 step="any"
                 value={usdtBsInput}
                 onChange={(e) => setUsdtBsInput(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-sm outline-none"
+                className="w-full bg-zinc-800 rounded-xl px-3 py-2 text-base outline-none"
               />
             </div>
             <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
@@ -372,7 +372,7 @@ export default function Home() {
               value={calcAmount}
               onChange={(e) => setCalcAmount(formatThousandsWithComma(e.target.value))}
               placeholder="0,00"
-              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-base outline-none"
             />
           </div>
 
@@ -381,7 +381,7 @@ export default function Home() {
             <select
               value={fromCurr}
               onChange={(e) => setFromCurr(e.target.value as Currency)}
-              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-base outline-none"
             >
               {ALL_CURRENCIES.map((curr) => (
                 <option key={curr} value={curr}>
@@ -396,7 +396,7 @@ export default function Home() {
             <select
               value={toCurr}
               onChange={(e) => setToCurr(e.target.value as Currency)}
-              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-base outline-none"
             >
               {ALL_CURRENCIES.map((curr) => (
                 <option key={curr} value={curr}>
@@ -459,7 +459,7 @@ export default function Home() {
               value={cardAmountInput}
               onChange={(e) => setCardAmountInput(formatThousandsWithComma(e.target.value))}
               placeholder="100"
-              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-base outline-none"
             />
           </div>
 
@@ -471,7 +471,7 @@ export default function Home() {
               value={bankFeePct}
               onChange={(e) => setBankFeePct(formatThousandsWithComma(e.target.value))}
               placeholder="1,5"
-              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-base outline-none"
             />
           </div>
 
@@ -483,7 +483,7 @@ export default function Home() {
               value={binanceFeePct}
               onChange={(e) => setBinanceFeePct(formatThousandsWithComma(e.target.value))}
               placeholder="4,1"
-              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+              className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-base outline-none"
             />
           </div>
         </div>

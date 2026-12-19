@@ -3,14 +3,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 
-type FlagStyle = 'square' | 'circle'
-
 interface QuickNote {
   id: string
   title: string
   body: string
   pinned: boolean
-  flagStyle: FlagStyle
   flagged: boolean
   updatedAt: string
 }
@@ -46,18 +43,22 @@ function uid() {
 export default function NotesAndListsModal({ open, onClose }: Props) {
   const [tab, setTab] = useState<'notes' | 'lists'>('notes')
   const [userId, setUserId] = useState<string | null>(null)
-  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'local'>('idle')
 
   // Notas rápidas
   const [notes, setNotes] = useState<QuickNote[]>([])
   const [noteTitle, setNoteTitle] = useState('')
   const [noteBody, setNoteBody] = useState('')
-  const [noteFlagStyle, setNoteFlagStyle] = useState<FlagStyle>('square')
+  const [noteFlagged, setNoteFlagged] = useState(false)
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
+  const [editNoteTitle, setEditNoteTitle] = useState('')
+  const [editNoteBody, setEditNoteBody] = useState('')
 
   // Listas de compras
   const [lists, setLists] = useState<ShoppingList[]>([])
   const [newListName, setNewListName] = useState('')
   const [draftItems, setDraftItems] = useState<Record<string, string>>({})
+  const [editingItemKey, setEditingItemKey] = useState<string | null>(null)
+  const [editItemText, setEditItemText] = useState('')
 
   const persistLocalCache = (nextNotes: QuickNote[], nextLists: ShoppingList[]) => {
     try {
@@ -71,8 +72,6 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
 
     let active = true
     const init = async () => {
-      setSyncStatus('syncing')
-
       let cachedNotes: QuickNote[] = []
       let cachedLists: ShoppingList[] = []
       try {
@@ -86,10 +85,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
       }
 
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user || !active) {
-        setSyncStatus('local')
-        return
-      }
+      if (!user || !active) return
       setUserId(user.id)
 
       const [{ data: noteRows, error: noteErr }, { data: listRows, error: listErr }] =
@@ -107,19 +103,13 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
             .order('created_at', { ascending: false }),
         ])
 
-      if (!active) return
-
-      if (noteErr || listErr) {
-        setSyncStatus('local')
-        return
-      }
+      if (!active || noteErr || listErr) return
 
       const mappedNotes: QuickNote[] = (noteRows || []).map((r: any) => ({
         id: String(r.id),
         title: r.title || '',
         body: r.body || '',
         pinned: Boolean(r.pinned),
-        flagStyle: r.flag_style === 'circle' ? 'circle' : 'square',
         flagged: Boolean(r.flagged),
         updatedAt: r.updated_at || new Date().toISOString(),
       }))
@@ -134,7 +124,6 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
       setNotes(mappedNotes)
       setLists(mappedLists)
       persistLocalCache(mappedNotes, mappedLists)
-      setSyncStatus('synced')
     }
 
     init()
@@ -156,8 +145,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
       title: cleanTitle,
       body: cleanBody,
       pinned: false,
-      flagStyle: noteFlagStyle,
-      flagged: false,
+      flagged: noteFlagged,
       updatedAt: new Date().toISOString(),
     }
 
@@ -166,20 +154,55 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
     persistLocalCache(next, lists)
     setNoteTitle('')
     setNoteBody('')
+    setNoteFlagged(false)
 
     if (userId) {
-      setSyncStatus('syncing')
-      const { error } = await supabase.from('quick_notes').insert({
+      await supabase.from('quick_notes').insert({
         id: newNote.id,
         user_id: userId,
         title: newNote.title || null,
         body: newNote.body,
         pinned: newNote.pinned,
-        flag_style: newNote.flagStyle,
+        flag_style: 'circle',
         flagged: newNote.flagged,
         updated_at: newNote.updatedAt,
       })
-      setSyncStatus(error ? 'local' : 'synced')
+    }
+  }
+
+  const startEditingNote = (note: QuickNote) => {
+    setEditingNoteId(note.id)
+    setEditNoteTitle(note.title)
+    setEditNoteBody(note.body)
+  }
+
+  const commitNoteEdit = async (note: QuickNote) => {
+    const cleanTitle = editNoteTitle.trim()
+    const cleanBody = editNoteBody.trim()
+    setEditingNoteId(null)
+
+    if (cleanTitle === note.title && cleanBody === note.body) return
+
+    const updated: QuickNote = {
+      ...note,
+      title: cleanTitle,
+      body: cleanBody,
+      updatedAt: new Date().toISOString(),
+    }
+
+    const next = notes.map((n) => (n.id === note.id ? updated : n))
+    setNotes(next)
+    persistLocalCache(next, lists)
+
+    if (userId) {
+      await supabase
+        .from('quick_notes')
+        .update({
+          title: updated.title || null,
+          body: updated.body,
+          updated_at: updated.updatedAt,
+        })
+        .eq('id', note.id)
     }
   }
 
@@ -241,14 +264,12 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
     setNewListName('')
 
     if (userId) {
-      setSyncStatus('syncing')
-      const { error } = await supabase.from('shopping_lists').insert({
+      await supabase.from('shopping_lists').insert({
         id: newList.id,
         user_id: userId,
         name: newList.name,
         items: newList.items,
       })
-      setSyncStatus(error ? 'local' : 'synced')
     }
   }
 
@@ -258,12 +279,10 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
     persistLocalCache(notes, nextLists)
 
     if (userId) {
-      setSyncStatus('syncing')
-      const { error } = await supabase
+      await supabase
         .from('shopping_lists')
         .update({ items: nextItems, updated_at: new Date().toISOString() })
         .eq('id', listId)
-      setSyncStatus(error ? 'local' : 'synced')
     }
   }
 
@@ -276,6 +295,25 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
       { id: uid(), text: raw, checked: false },
     ]
     setDraftItems((prev) => ({ ...prev, [list.id]: '' }))
+    await syncListItems(list.id, nextItems)
+  }
+
+  const startEditingItem = (listId: string, item: ShoppingItem) => {
+    setEditingItemKey(`${listId}:${item.id}`)
+    setEditItemText(item.text)
+  }
+
+  const commitItemEdit = async (list: ShoppingList, itemId: string) => {
+    const clean = editItemText.trim()
+    setEditingItemKey(null)
+    if (!clean) return
+
+    const current = list.items.find((i) => i.id === itemId)
+    if (!current || current.text === clean) return
+
+    const nextItems = list.items.map((it) =>
+      it.id === itemId ? { ...it, text: clean } : it
+    )
     await syncListItems(list.id, nextItems)
   }
 
@@ -314,16 +352,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
       <div className="bg-zinc-900 w-full max-w-xl rounded-2xl p-5 pb-24 md:pb-5 border border-zinc-800 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-4">
         {/* Cabecera */}
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-lg font-medium">Notas y listas</h3>
-            <p className="text-[11px] text-zinc-400">
-              {syncStatus === 'synced'
-                ? 'Sincronizado en Supabase'
-                : syncStatus === 'syncing'
-                  ? 'Sincronizando...'
-                  : 'Guardado local (sin conexión o SQL pendiente)'}
-            </p>
-          </div>
+          <h3 className="text-lg font-medium">Notas y listas</h3>
           <button
             type="button"
             onClick={onClose}
@@ -357,47 +386,45 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
 
         {tab === 'notes' ? (
           <div className="space-y-4">
-            <form onSubmit={handleAddNote} className="bg-zinc-950/60 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
+            <form
+              onSubmit={handleAddNote}
+              className="bg-zinc-950/60 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5"
+            >
               <input
                 type="text"
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
-                placeholder="Título opcional (Apple Pencil / teclado)"
-                className="w-full bg-zinc-900 rounded-xl px-3 py-2 text-sm outline-none border border-zinc-800"
+                placeholder="Título"
+                className="w-full bg-zinc-900 rounded-xl px-3 py-2 text-base outline-none border border-zinc-800"
               />
               <textarea
                 value={noteBody}
                 onChange={(e) => setNoteBody(e.target.value)}
                 placeholder="Escribe aquí tu nota rápida..."
                 rows={3}
-                className="w-full bg-zinc-900 rounded-xl px-3 py-2.5 text-sm outline-none border border-zinc-800 resize-none"
+                className="w-full bg-zinc-900 rounded-xl px-3 py-2.5 text-base outline-none border border-zinc-800 resize-none"
               />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                  <span>Marca de atención:</span>
-                  <button
-                    type="button"
-                    onClick={() => setNoteFlagStyle('square')}
-                    className={`px-2.5 py-1 rounded-lg border ${
-                      noteFlagStyle === 'square'
-                        ? 'bg-zinc-800 text-white border-zinc-600'
-                        : 'bg-zinc-900 text-zinc-500 border-zinc-800'
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNoteFlagged(!noteFlagged)}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition-colors ${
+                    noteFlagged
+                      ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full flex items-center justify-center border text-[10px] ${
+                      noteFlagged
+                        ? 'bg-amber-400 border-amber-400 text-black font-bold'
+                        : 'border-zinc-500 text-transparent'
                     }`}
                   >
-                    □ Cuadrito
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNoteFlagStyle('circle')}
-                    className={`px-2.5 py-1 rounded-lg border ${
-                      noteFlagStyle === 'circle'
-                        ? 'bg-zinc-800 text-white border-zinc-600'
-                        : 'bg-zinc-900 text-zinc-500 border-zinc-800'
-                    }`}
-                  >
-                    ○ Círculo
-                  </button>
-                </div>
+                    ✓
+                  </span>
+                  Checkmark
+                </button>
 
                 <button
                   type="submit"
@@ -414,67 +441,110 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
               </p>
             ) : (
               <div className="space-y-2.5">
-                {sortedNotes.map((note) => (
-                  <div
-                    key={note.id}
-                    className={`rounded-2xl p-3.5 border flex items-start justify-between gap-3 ${
-                      note.pinned
-                        ? 'bg-zinc-800/80 border-amber-400/35'
-                        : 'bg-zinc-950/50 border-zinc-800'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleNoteFlag(note)}
-                        title="Marcar para atención"
-                        className={`mt-0.5 shrink-0 w-5 h-5 flex items-center justify-center border transition-colors ${
-                          note.flagStyle === 'circle' ? 'rounded-full' : 'rounded-md'
-                        } ${
-                          note.flagged
-                            ? 'bg-amber-400 border-amber-400 text-black text-[11px] font-bold'
-                            : 'border-zinc-600 text-transparent hover:border-zinc-400'
-                        }`}
-                      >
-                        ✓
-                      </button>
+                {sortedNotes.map((note) => {
+                  const isEditing = editingNoteId === note.id
+                  return (
+                    <div
+                      key={note.id}
+                      className={`rounded-2xl p-3.5 border flex items-start justify-between gap-3 ${
+                        note.pinned
+                          ? 'bg-zinc-800/80 border-amber-400/35'
+                          : 'bg-zinc-950/50 border-zinc-800'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleNoteFlag(note)}
+                          title="Checkmark"
+                          className={`mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
+                            note.flagged
+                              ? 'bg-amber-400 border-amber-400 text-black text-[11px] font-bold'
+                              : 'border-zinc-600 text-transparent hover:border-zinc-400'
+                          }`}
+                        >
+                          ✓
+                        </button>
 
-                      <div className="min-w-0 space-y-1">
-                        {note.title && (
-                          <p className="text-sm font-medium text-zinc-100 break-words">
-                            {note.title}
-                          </p>
-                        )}
-                        {note.body && (
-                          <p className="text-xs text-zinc-300 whitespace-pre-wrap break-words">
-                            {note.body}
-                          </p>
+                        {isEditing ? (
+                          <div className="flex-1 space-y-2 min-w-0">
+                            <input
+                              type="text"
+                              value={editNoteTitle}
+                              onChange={(e) => setEditNoteTitle(e.target.value)}
+                              placeholder="Título"
+                              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-base outline-none"
+                            />
+                            <textarea
+                              value={editNoteBody}
+                              onChange={(e) => setEditNoteBody(e.target.value)}
+                              rows={3}
+                              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-base outline-none resize-none"
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingNoteId(null)}
+                                className="text-xs text-zinc-400 px-2.5 py-1"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => commitNoteEdit(note)}
+                                className="text-xs bg-white text-black font-medium px-3 py-1 rounded-lg"
+                              >
+                                Listo
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            onClick={() => startEditingNote(note)}
+                            className="min-w-0 flex-1 space-y-1 cursor-text"
+                          >
+                            {note.title && (
+                              <p className="text-sm font-medium text-zinc-100 break-words">
+                                {note.title}
+                              </p>
+                            )}
+                            {note.body && (
+                              <p className="text-xs text-zinc-300 whitespace-pre-wrap break-words">
+                                {note.body}
+                              </p>
+                            )}
+                            {!note.title && !note.body && (
+                              <p className="text-xs text-zinc-500 italic">Toca para escribir...</p>
+                            )}
+                          </div>
                         )}
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleNotePin(note)}
-                        className={`text-xs px-2 py-1 rounded-lg ${
-                          note.pinned ? 'text-amber-300 bg-amber-400/10' : 'text-zinc-500 hover:text-zinc-200'
-                        }`}
-                        title={note.pinned ? 'Desfijar' : 'Fijar arriba'}
-                      >
-                        {note.pinned ? 'Fijada' : 'Fijar'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteNote(note.id)}
-                        className="text-xs text-zinc-500 hover:text-red-400 px-1.5 py-1"
-                        title="Eliminar"
-                      >
-                        ✕
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleNotePin(note)}
+                          className={`text-xs px-2 py-1 rounded-lg ${
+                            note.pinned
+                              ? 'text-amber-300 bg-amber-400/10'
+                              : 'text-zinc-500 hover:text-zinc-200'
+                          }`}
+                          title={note.pinned ? 'Desfijar' : 'Fijar arriba'}
+                        >
+                          {note.pinned ? 'Fijada' : 'Fijar'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteNote(note.id)}
+                          className="text-xs text-zinc-500 hover:text-red-400 px-1.5 py-1"
+                          title="Eliminar"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -485,8 +555,8 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                 type="text"
                 value={newListName}
                 onChange={(e) => setNewListName(e.target.value)}
-                placeholder="Nombre de la lista (ej. Supermercado, Amazon...)"
-                className="flex-1 bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                placeholder="Nombre de la lista"
+                className="flex-1 bg-zinc-800 rounded-xl px-3.5 py-2.5 text-base outline-none"
               />
               <button
                 type="submit"
@@ -554,7 +624,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                                 }
                               }}
                               placeholder="Agregar artículo..."
-                              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-sm outline-none"
+                              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-base outline-none"
                             />
                             <button
                               type="button"
@@ -569,44 +639,67 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                             <p className="text-xs text-zinc-500 py-1">Lista vacía.</p>
                           ) : (
                             <div className="space-y-1.5">
-                              {list.items.map((item) => (
-                                <div
-                                  key={item.id}
-                                  className="flex items-center justify-between gap-2 py-1 px-1"
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleListItem(list, item.id)}
-                                    className="flex items-center gap-2.5 text-left flex-1 min-w-0"
+                              {list.items.map((item) => {
+                                const itemKey = `${list.id}:${item.id}`
+                                const isEditing = editingItemKey === itemKey
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="flex items-center justify-between gap-2 py-1 px-1"
                                   >
-                                    <span
-                                      className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
-                                        item.checked
-                                          ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
-                                          : 'border-zinc-600 text-transparent'
-                                      }`}
+                                    <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleListItem(list, item.id)}
+                                        className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                                          item.checked
+                                            ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
+                                            : 'border-zinc-600 text-transparent'
+                                        }`}
+                                      >
+                                        ✓
+                                      </button>
+
+                                      {isEditing ? (
+                                        <input
+                                          type="text"
+                                          autoFocus
+                                          value={editItemText}
+                                          onChange={(e) => setEditItemText(e.target.value)}
+                                          onBlur={() => commitItemEdit(list, item.id)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault()
+                                              commitItemEdit(list, item.id)
+                                            } else if (e.key === 'Escape') {
+                                              setEditingItemKey(null)
+                                            }
+                                          }}
+                                          className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-base outline-none"
+                                        />
+                                      ) : (
+                                        <span
+                                          onClick={() => startEditingItem(list.id, item)}
+                                          className={`text-sm break-words cursor-text flex-1 ${
+                                            item.checked
+                                              ? 'line-through text-zinc-500'
+                                              : 'text-zinc-200'
+                                          }`}
+                                        >
+                                          {item.text}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteListItem(list, item.id)}
+                                      className="text-xs text-zinc-600 hover:text-red-400 px-1.5"
                                     >
-                                      ✓
-                                    </span>
-                                    <span
-                                      className={`text-sm break-words ${
-                                        item.checked
-                                          ? 'line-through text-zinc-500'
-                                          : 'text-zinc-200'
-                                      }`}
-                                    >
-                                      {item.text}
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteListItem(list, item.id)}
-                                    className="text-xs text-zinc-600 hover:text-red-400 px-1.5"
-                                  >
-                                    ✕
-                                  </button>
-                                </div>
-                              ))}
+                                      ✕
+                                    </button>
+                                  </div>
+                                )
+                              })}
                             </div>
                           )}
                         </div>
