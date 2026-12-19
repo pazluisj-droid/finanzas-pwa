@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 interface InstitutionLogoProps {
   name: string
@@ -55,7 +55,7 @@ const INSTITUTIONS: { keywords: string[]; meta: InstitutionMatch }[] = [
     },
   },
   {
-    keywords: ['bnc', 'banco nacional de credito', 'banco nacional de crédito'],
+    keywords: ['bnc', 'banco nacional de credito'],
     meta: {
       fileName: 'bnc.png',
       fallbackLabel: 'BNC',
@@ -79,9 +79,9 @@ const INSTITUTIONS: { keywords: string[]; meta: InstitutionMatch }[] = [
     },
   },
   {
-    keywords: ['mercantil panama', 'mercantil panamá', 'panama', 'panamá'],
+    keywords: ['mercantil panama', 'panama'],
     meta: {
-      fileName: 'mercantil panama.png',
+      fileName: 'mercantil-panama.png',
       fallbackLabel: 'MP',
       accentClass: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
     },
@@ -127,9 +127,9 @@ const INSTITUTIONS: { keywords: string[]; meta: InstitutionMatch }[] = [
     },
   },
   {
-    keywords: ['bvc', 'venezolano de credito', 'venezolano de crédito', 'caiman', 'caimán'],
+    keywords: ['bvc', 'venezolano de credito', 'caiman'],
     meta: {
-      fileName: 'venezolano de credito.png',
+      fileName: 'venezolano-de-credito.png',
       fallbackLabel: 'BVC',
       accentClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
     },
@@ -160,13 +160,22 @@ const INSTITUTIONS: { keywords: string[]; meta: InstitutionMatch }[] = [
   },
 ]
 
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
 function resolveInstitution(name: string): InstitutionMatch {
-  const lower = name.toLowerCase()
+  const normalized = normalizeText(name)
   for (const entry of INSTITUTIONS) {
-    if (entry.keywords.some((kw) => lower.includes(kw))) {
+    if (entry.keywords.some((kw) => normalized.includes(kw))) {
       return entry.meta
     }
   }
+
   const clean = name.replace(/[^a-zA-Z0-9\s]/g, '').trim()
   const words = clean.split(/\s+/).filter(Boolean)
   const fallbackLabel =
@@ -198,7 +207,11 @@ export default function InstitutionLogo({ name, size = 'md' }: InstitutionLogoPr
   const [imgFailed, setImgFailed] = useState(false)
   const px = SIZE_PX[size]
 
-  const src = meta.fileName ? `/logos/${encodeURIComponent(meta.fileName)}` : ''
+  useEffect(() => {
+    setImgFailed(false)
+  }, [name, meta.fileName])
+
+  const src = meta.fileName ? `/logos/${meta.fileName}` : ''
 
   if (src && !imgFailed) {
     return (
@@ -210,6 +223,8 @@ export default function InstitutionLogo({ name, size = 'md' }: InstitutionLogoPr
         <img
           src={src}
           alt={name}
+          loading="lazy"
+          decoding="async"
           onError={() => setImgFailed(true)}
           style={{ width: '100%', height: '100%', objectFit: 'contain' }}
         />
