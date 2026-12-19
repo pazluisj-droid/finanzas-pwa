@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '@/lib/supabase'
+import InstitutionLogo from '@/components/InstitutionLogo'
 import {
   DEFAULT_RATES,
   formatMoney,
@@ -77,6 +78,10 @@ function sanitizeDecimalInput(raw: string): string {
     return `${parts[0]},${parts[1].slice(0, 2)}`
   }
   return result
+}
+
+function stripAccountRolePrefix(rawName: string): string {
+  return rawName.replace(/^\[(Banco|Efectivo|Billetera \/ Exchange|Tarjeta)\]\s*/i, '').trim()
 }
 
 export default function QuickAdd({ accounts, onSaved }: Props) {
@@ -303,7 +308,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const fxBaseBs = Number((fxUsdVal * fxRateVal).toFixed(2))
   const fxFeeBs = Number((fxBaseBs * fxMeta.feeRate).toFixed(2))
   const fxTotalBs = Number((fxBaseBs + fxFeeBs).toFixed(2))
-  const dstAccountObj = accounts.find((a) => a.id === destAccountId)
+  const srcAccountObj = accounts.find((a) => a.id === sourceAccountId) || bsAccounts[0] || accounts[0]
+  const dstAccountObj =
+    accounts.find((a) => a.id === destAccountId) ||
+    foreignAccounts.find((a) => a.id !== srcAccountObj?.id) ||
+    accounts.find((a) => a.id !== srcAccountObj?.id)
   const dstCurrLabel = dstAccountObj ? normalizeCurrency(dstAccountObj.currency) : 'USD'
 
   const baseAmountPreview = parseCommaNumber(amountInput)
@@ -422,31 +431,45 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] text-zinc-400 mb-1">Debitar BS desde cuenta:</label>
-                <select
-                  value={sourceAccountId}
-                  onChange={(e) => setSourceAccountId(e.target.value)}
-                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
-                >
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({normalizeCurrency(acc.currency)})
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  {srcAccountObj && (
+                    <div className="shrink-0">
+                      <InstitutionLogo name={stripAccountRolePrefix(srcAccountObj.name)} size="sm" />
+                    </div>
+                  )}
+                  <select
+                    value={sourceAccountId}
+                    onChange={(e) => setSourceAccountId(e.target.value)}
+                    className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name} ({normalizeCurrency(acc.currency)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block text-[11px] text-zinc-400 mb-1">Sumar divisa en cuenta:</label>
-                <select
-                  value={destAccountId}
-                  onChange={(e) => setDestAccountId(e.target.value)}
-                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
-                >
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({normalizeCurrency(acc.currency)})
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  {dstAccountObj && (
+                    <div className="shrink-0">
+                      <InstitutionLogo name={stripAccountRolePrefix(dstAccountObj.name)} size="sm" />
+                    </div>
+                  )}
+                  <select
+                    value={destAccountId}
+                    onChange={(e) => setDestAccountId(e.target.value)}
+                    className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name} ({normalizeCurrency(acc.currency)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -535,17 +558,24 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               <label className="block text-[11px] text-zinc-400 mb-1">
                 {txType === 'gasto' ? 'Cargar a cuenta / banco' : 'Abonar en cuenta / banco'}
               </label>
-              <select
-                value={activeAccount?.id || ''}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
-                className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              >
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} ({normalizeCurrency(acc.currency)})
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                {activeAccount && (
+                  <div className="shrink-0">
+                    <InstitutionLogo name={stripAccountRolePrefix(activeAccount.name)} size="sm" />
+                  </div>
+                )}
+                <select
+                  value={activeAccount?.id || ''}
+                  onChange={(e) => setSelectedAccountId(e.target.value)}
+                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} ({normalizeCurrency(acc.currency)})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div>
