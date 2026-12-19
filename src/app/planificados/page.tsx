@@ -39,8 +39,6 @@ interface DebtItem {
   concept: string
   amount: number
   currency: Currency
-  accountId: string
-  dueDate: string
   settled: boolean
 }
 
@@ -151,14 +149,21 @@ export default function Planificados() {
   // Estado de Deudas (Me deben / Debo)
   const [debts, setDebts] = useState<DebtItem[]>([])
   const [debtSubTab, setDebtSubTab] = useState<DebtDirection>('ME_DEBEN')
+  const [meDebenDisplayCurrency, setMeDebenDisplayCurrency] = useState<Currency>('USD')
+  const [deboDisplayCurrency, setDeboDisplayCurrency] = useState<Currency>('USD')
   const [debtParty, setDebtParty] = useState('')
   const [debtConcept, setDebtConcept] = useState('')
   const [debtAmountInput, setDebtAmountInput] = useState('')
   const [debtCurrency, setDebtCurrency] = useState<Currency>('USD')
-  const [debtAccountId, setDebtAccountId] = useState('')
-  const [debtDueDate, setDebtDueDate] = useState('')
   const [showSettledDebts, setShowSettledDebts] = useState(false)
-  const [settlingDebtId, setSettlingDebtId] = useState<string | null>(null)
+
+  // Modal de edición de deuda
+  const [editingDebt, setEditingDebt] = useState<DebtItem | null>(null)
+  const [editDebtDirection, setEditDebtDirection] = useState<DebtDirection>('ME_DEBEN')
+  const [editDebtParty, setEditDebtParty] = useState('')
+  const [editDebtConcept, setEditDebtConcept] = useState('')
+  const [editDebtAmountInput, setEditDebtAmountInput] = useState('')
+  const [editDebtCurrency, setEditDebtCurrency] = useState<Currency>('USD')
 
   useEffect(() => {
     if (category === 'Servicios básicos') {
@@ -228,9 +233,8 @@ export default function Planificados() {
 
     setItems(plannedRows || [])
     setAccounts(accRows || [])
-    if (accRows && accRows.length > 0) {
-      if (!accountId) setAccountId(accRows[0].id)
-      if (!debtAccountId) setDebtAccountId(accRows[0].id)
+    if (accRows && accRows.length > 0 && !accountId) {
+      setAccountId(accRows[0].id)
     }
     setLoading(false)
   }
@@ -374,8 +378,6 @@ export default function Planificados() {
       concept: debtConcept.trim(),
       amount,
       currency: debtCurrency,
-      accountId: debtAccountId || accounts[0]?.id || '',
-      dueDate: debtDueDate.trim(),
       settled: false,
     }
 
@@ -383,51 +385,45 @@ export default function Planificados() {
     setDebtParty('')
     setDebtConcept('')
     setDebtAmountInput('')
-    setDebtDueDate('')
   }
 
-  const handleSettleDebt = async (debt: DebtItem, applyToAccount: boolean) => {
-    if (debt.settled || settlingDebtId) return
-    setSettlingDebtId(debt.id)
-    try {
-      if (applyToAccount && debt.accountId) {
-        const acc = accountMap.get(debt.accountId)
-        if (acc) {
-          const { data: { user } } = await supabase.auth.getUser()
-          if (user) {
-            const accCurr = normalizeCurrency(acc.currency)
-            const converted = Number(
-              convertCurrency(debt.amount, debt.currency, accCurr, rates).toFixed(2)
-            )
-            const txType = debt.direction === 'ME_DEBEN' ? 'ingreso' : 'gasto'
-            const prefix = debt.direction === 'ME_DEBEN' ? 'Cobro deuda' : 'Pago deuda'
-            const note = `[${prefix}] ${debt.party} — ${debt.concept}`
+  const openEditDebtModal = (debt: DebtItem) => {
+    setEditingDebt(debt)
+    setEditDebtDirection(debt.direction)
+    setEditDebtParty(debt.party)
+    setEditDebtConcept(debt.concept)
+    setEditDebtAmountInput(Number(debt.amount).toFixed(2).replace('.', ','))
+    setEditDebtCurrency(debt.currency)
+  }
 
-            await supabase.from('transactions').insert({
-              user_id: user.id,
-              account_id: acc.id,
-              type: txType,
-              amount: converted,
-              note,
-              date: new Date().toISOString().split('T')[0],
-            })
-
-            const nextBalance =
-              txType === 'ingreso'
-                ? Number((Number(acc.balance) + converted).toFixed(2))
-                : Number((Number(acc.balance) - converted).toFixed(2))
-
-            await supabase.from('accounts').update({ balance: nextBalance }).eq('id', acc.id)
-            await loadData()
-          }
-        }
-      }
-
-      const next = debts.map((d) => (d.id === debt.id ? { ...d, settled: true } : d))
-      saveDebtsToStorage(next)
-    } finally {
-      setSettlingDebtId(null)
+  const handleSaveEditDebt = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingDebt) return
+    const amount = Number(parseCommaNumber(editDebtAmountInput).toFixed(2))
+    if (!editDebtParty.trim() || !editDebtConcept.trim() || amount <= 0) {
+      alert('Completa persona/app, concepto y un monto válido mayor a 0.')
+      return
     }
+
+    const next = debts.map((d) =>
+      d.id === editingDebt.id
+        ? {
+            ...d,
+            direction: editDebtDirection,
+            party: editDebtParty.trim(),
+            concept: editDebtConcept.trim(),
+            amount,
+            currency: editDebtCurrency,
+          }
+        : d
+    )
+    saveDebtsToStorage(next)
+    setEditingDebt(null)
+  }
+
+  const handleToggleDebtSettled = (id: string) => {
+    const next = debts.map((d) => (d.id === id ? { ...d, settled: !d.settled } : d))
+    saveDebtsToStorage(next)
   }
 
   const handleDeleteDebt = (id: string) => {
@@ -482,20 +478,26 @@ export default function Planificados() {
     })).filter((g) => g.entries.length > 0)
   }, [visibleItems])
 
-  const pendingMeDebenUsd = useMemo(
+  const pendingMeDebenConverted = useMemo(
     () =>
       debts
         .filter((d) => !d.settled && d.direction === 'ME_DEBEN')
-        .reduce((sum, d) => sum + convertCurrency(d.amount, d.currency, 'USD', rates), 0),
-    [debts, rates]
+        .reduce(
+          (sum, d) => sum + convertCurrency(d.amount, d.currency, meDebenDisplayCurrency, rates),
+          0
+        ),
+    [debts, meDebenDisplayCurrency, rates]
   )
 
-  const pendingYoDeboUsd = useMemo(
+  const pendingYoDeboConverted = useMemo(
     () =>
       debts
         .filter((d) => !d.settled && d.direction === 'YO_DEBO')
-        .reduce((sum, d) => sum + convertCurrency(d.amount, d.currency, 'USD', rates), 0),
-    [debts, rates]
+        .reduce(
+          (sum, d) => sum + convertCurrency(d.amount, d.currency, deboDisplayCurrency, rates),
+          0
+        ),
+    [debts, deboDisplayCurrency, rates]
   )
 
   const visibleDebts = useMemo(() => {
@@ -522,7 +524,7 @@ export default function Planificados() {
           <p className="text-sm text-zinc-400 mt-1">
             {activeTab === 'planificados'
               ? 'Organiza por sección y marca como pagado para descontar de tu cuenta'
-              : 'Controla la plata que te deben y la plata que debes'}
+              : 'Control de Me deben y Debo'}
           </p>
         </div>
 
@@ -831,15 +833,48 @@ export default function Planificados() {
         </>
       ) : (
         <>
-          {/* Resumen de deudas */}
+          {/* Resumen de deudas con selector de divisa para ver el total */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
             <div className="bg-zinc-900 rounded-2xl p-4 border border-emerald-500/25">
-              <p className="text-xs text-emerald-300">Plata que me deben (ref. USD)</p>
-              <p className="text-xl mt-1 text-emerald-400">{formatMoney(pendingMeDebenUsd, 'USD')}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-emerald-300 font-medium">Me deben</p>
+                <select
+                  aria-label="Divisa para ver Me deben"
+                  value={meDebenDisplayCurrency}
+                  onChange={(e) => setMeDebenDisplayCurrency(e.target.value as Currency)}
+                  className="bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1 text-[11px] text-zinc-200 outline-none"
+                >
+                  {ALL_CURRENCIES.map((curr) => (
+                    <option key={curr} value={curr}>
+                      {curr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xl mt-1.5 text-emerald-400">
+                {formatMoney(pendingMeDebenConverted, meDebenDisplayCurrency)}
+              </p>
             </div>
+
             <div className="bg-zinc-900 rounded-2xl p-4 border border-red-500/25">
-              <p className="text-xs text-red-300">Plata que debo (ref. USD)</p>
-              <p className="text-xl mt-1 text-red-400">{formatMoney(pendingYoDeboUsd, 'USD')}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-red-300 font-medium">Debo</p>
+                <select
+                  aria-label="Divisa para ver Debo"
+                  value={deboDisplayCurrency}
+                  onChange={(e) => setDeboDisplayCurrency(e.target.value as Currency)}
+                  className="bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1 text-[11px] text-zinc-200 outline-none"
+                >
+                  {ALL_CURRENCIES.map((curr) => (
+                    <option key={curr} value={curr}>
+                      {curr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xl mt-1.5 text-red-400">
+                {formatMoney(pendingYoDeboConverted, deboDisplayCurrency)}
+              </p>
             </div>
           </div>
 
@@ -889,14 +924,12 @@ export default function Planificados() {
             className="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 mb-6 space-y-3"
           >
             <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
-              {debtSubTab === 'ME_DEBEN' ? 'Registrar deuda que me deben' : 'Registrar deuda que debo'}
+              {debtSubTab === 'ME_DEBEN' ? 'Nuevo registro — Me deben' : 'Nuevo registro — Debo'}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">
-                  {debtSubTab === 'ME_DEBEN' ? 'Persona o entidad que me debe' : 'Persona, app o banco al que debo'}
-                </label>
+                <label className="block text-[11px] text-zinc-400 mb-1">Persona o app</label>
                 <input
                   type="text"
                   placeholder="Ej. Carlos, Cashea, Binance..."
@@ -920,7 +953,7 @@ export default function Planificados() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
                 <input
@@ -948,35 +981,6 @@ export default function Planificados() {
                   ))}
                 </select>
               </div>
-
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">
-                  Cuenta referencial (al cobrar/pagar)
-                </label>
-                <select
-                  value={debtAccountId}
-                  onChange={(e) => setDebtAccountId(e.target.value)}
-                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                >
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({normalizeCurrency(acc.currency)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">
-                  Fecha límite (opcional)
-                </label>
-                <input
-                  type="date"
-                  value={debtDueDate}
-                  onChange={(e) => setDebtDueDate(e.target.value)}
-                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none text-zinc-200"
-                />
-              </div>
             </div>
 
             <div className="flex justify-end pt-1">
@@ -984,7 +988,7 @@ export default function Planificados() {
                 type="submit"
                 className="w-full sm:w-auto bg-white text-black rounded-xl px-6 py-2.5 text-sm font-medium"
               >
-                + Agregar deuda
+                + Agregar
               </button>
             </div>
           </form>
@@ -996,83 +1000,178 @@ export default function Planificados() {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {visibleDebts.map((debt) => {
-                const acc = accountMap.get(debt.accountId)
-                return (
-                  <div
-                    key={debt.id}
-                    className={`bg-zinc-900 rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      debt.settled ? 'border-zinc-800/50 opacity-60' : 'border-zinc-800'
-                    }`}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium text-base">
-                          {debt.party} — {debt.concept}
-                        </p>
-                        {debt.settled && (
-                          <span className="text-[10px] font-medium bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-md">
-                            Saldada
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-                        {acc && <span>Cuenta: {acc.name}</span>}
-                        {debt.dueDate && (
-                          <>
-                            {acc && <span>•</span>}
-                            <span>Límite: {formatDateDDMMYYYY(debt.dueDate)}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
+              {visibleDebts.map((debt) => (
+                <div
+                  key={debt.id}
+                  className={`bg-zinc-900 rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    debt.settled ? 'border-zinc-800/50 opacity-60' : 'border-zinc-800'
+                  }`}
+                >
+                  <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`text-base font-medium mr-1 ${
-                          debt.direction === 'ME_DEBEN' ? 'text-emerald-400' : 'text-red-400'
-                        }`}
-                      >
-                        {formatMoney(debt.amount, debt.currency)}
-                      </span>
-
-                      {!debt.settled && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleSettleDebt(debt, true)}
-                            disabled={settlingDebtId === debt.id}
-                            className="bg-emerald-400 hover:bg-emerald-300 text-black text-xs font-medium px-3 py-2 rounded-xl disabled:opacity-50"
-                          >
-                            {debt.direction === 'ME_DEBEN' ? 'Cobrar y abonar' : 'Pagar y descontar'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSettleDebt(debt, false)}
-                            disabled={settlingDebtId === debt.id}
-                            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs px-3 py-2 rounded-xl disabled:opacity-50"
-                          >
-                            Solo marcar saldada
-                          </button>
-                        </>
+                      <p className="font-medium text-base">
+                        {debt.party} — {debt.concept}
+                      </p>
+                      {debt.settled && (
+                        <span className="text-[10px] font-medium bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-md">
+                          Saldada
+                        </span>
                       )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteDebt(debt.id)}
-                        className="text-xs text-zinc-500 hover:text-red-400 px-2 py-1"
-                        title="Eliminar deuda"
-                      >
-                        ✕
-                      </button>
                     </div>
                   </div>
-                )
-              })}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`text-base font-medium mr-1 ${
+                        debt.direction === 'ME_DEBEN' ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      {formatMoney(debt.amount, debt.currency)}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditDebtModal(debt)}
+                      className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs px-3 py-2 rounded-xl"
+                    >
+                      Editar
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDebtSettled(debt.id)}
+                      className={`text-xs font-medium px-3 py-2 rounded-xl ${
+                        debt.settled
+                          ? 'bg-zinc-800 text-zinc-300'
+                          : 'bg-emerald-400 hover:bg-emerald-300 text-black'
+                      }`}
+                    >
+                      {debt.settled ? 'Reabrir' : 'Marcar saldada'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDebt(debt.id)}
+                      className="text-xs text-zinc-500 hover:text-red-400 px-2 py-1"
+                      title="Eliminar"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </>
+      )}
+
+      {/* Modal de edición de deuda */}
+      {editingDebt && (
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
+          <form
+            onSubmit={handleSaveEditDebt}
+            className="bg-zinc-900 w-full max-w-lg rounded-2xl p-5 pb-28 md:pb-5 border border-zinc-800 max-h-[82dvh] overflow-y-auto overscroll-contain space-y-3"
+          >
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="text-lg font-medium">Editar deuda</h3>
+              <button
+                type="button"
+                onClick={() => setEditingDebt(null)}
+                className="text-zinc-400"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 bg-zinc-800 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setEditDebtDirection('ME_DEBEN')}
+                className={`py-2 rounded-lg text-xs font-medium ${
+                  editDebtDirection === 'ME_DEBEN' ? 'bg-zinc-950 text-emerald-400' : 'text-zinc-400'
+                }`}
+              >
+                Me deben
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditDebtDirection('YO_DEBO')}
+                className={`py-2 rounded-lg text-xs font-medium ${
+                  editDebtDirection === 'YO_DEBO' ? 'bg-zinc-950 text-red-400' : 'text-zinc-400'
+                }`}
+              >
+                Debo
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Persona o app</label>
+              <input
+                type="text"
+                value={editDebtParty}
+                onChange={(e) => setEditDebtParty(e.target.value)}
+                required
+                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Concepto</label>
+              <input
+                type="text"
+                value={editDebtConcept}
+                onChange={(e) => setEditDebtConcept(e.target.value)}
+                required
+                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={editDebtAmountInput}
+                  onChange={(e) => setEditDebtAmountInput(sanitizeDecimalInput(e.target.value))}
+                  required
+                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Divisa</label>
+                <select
+                  value={editDebtCurrency}
+                  onChange={(e) => setEditDebtCurrency(e.target.value as Currency)}
+                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                >
+                  {ALL_CURRENCIES.map((curr) => (
+                    <option key={curr} value={curr}>
+                      {curr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingDebt(null)}
+                className="px-4 py-3 rounded-xl bg-zinc-800 text-zinc-300 text-sm"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="flex-1 bg-white text-black rounded-xl py-3 text-sm font-medium"
+              >
+                Guardar cambios
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       <QuickAdd accounts={accounts} onSaved={loadData} />

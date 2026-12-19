@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import QuickAdd from '@/components/QuickAdd'
+import NotesAndListsModal from '@/components/NotesAndListsModal'
 import {
   ALL_CURRENCIES,
   convertCurrency,
@@ -21,6 +22,7 @@ export default function Home() {
   const [planned, setPlanned] = useState<PlannedExpense[]>([])
   const [rates, setRates] = useState<ExchangeRates>(DEFAULT_RATES)
   const [displayCurrency, setDisplayCurrency] = useState<Currency>('USD')
+  const [notesOpen, setNotesOpen] = useState(false)
 
   // Entradas para editar tasas manualmente
   const [usdBsInput, setUsdBsInput] = useState('')
@@ -207,24 +209,33 @@ export default function Home() {
 
   return (
     <div className="p-4 md:p-6 pb-28">
-      {/* Encabezado y selector de moneda de visualización */}
+      {/* Encabezado, botón Notas/Listas y selector de moneda de visualización */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
         <p className="text-sm text-zinc-400">Patrimonio total</p>
-        <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800 self-start sm:self-auto">
-          {DISPLAY_CURRENCIES.map((curr) => (
-            <button
-              key={curr}
-              type="button"
-              onClick={() => handleChangeDisplayCurrency(curr)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                displayCurrency === curr
-                  ? 'bg-white text-black'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              {curr}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setNotesOpen(true)}
+            className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium px-3.5 py-1.5 rounded-xl transition-colors"
+          >
+            Notas / Listas
+          </button>
+          <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+            {DISPLAY_CURRENCIES.map((curr) => (
+              <button
+                key={curr}
+                type="button"
+                onClick={() => handleChangeDisplayCurrency(curr)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  displayCurrency === curr
+                    ? 'bg-white text-black'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {curr}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -505,6 +516,7 @@ export default function Home() {
       </div>
 
       <QuickAdd accounts={accounts} onSaved={loadData} />
+      <NotesAndListsModal open={notesOpen} onClose={() => setNotesOpen(false)} />
     </div>
   )
 }
