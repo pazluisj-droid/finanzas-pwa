@@ -8,6 +8,7 @@ html,
 body {
   background-color: var(--bg-base);
   color: #f4f4f5;
+  overflow-x: clip;
 }
 
 @keyframes iosFloatSlow {
@@ -22,7 +23,6 @@ body {
 .ios-ambient-bg {
   position: relative;
   background-color: #07070a;
-  overflow-x: hidden;
 }
 
 .ios-ambient-bg::before {
@@ -63,7 +63,7 @@ body {
 }
 
 .ios-glass-modal {
-  background: linear-gradient(180deg, rgba(32, 32, 40, 0.86) 0%, rgba(12, 12, 16, 0.92) 100%);
+  background: linear-gradient(180deg, rgba(32, 32, 40, 0.90) 0%, rgba(12, 12, 16, 0.95) 100%);
   backdrop-filter: blur(26px) saturate(175%);
   -webkit-backdrop-filter: blur(26px) saturate(175%);
   border: 1px solid rgba(255, 255, 255, 0.20);
@@ -75,6 +75,11 @@ body {
 .ios-pill-thumb {
   transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1), width 340ms cubic-bezier(0.32, 0.72, 0, 1);
   will-change: transform, width;
+}
+
+select option {
+  background-color: #141720;
+  color: #f4f4f5;
 }
 
 @media (prefers-reduced-motion: reduce) {

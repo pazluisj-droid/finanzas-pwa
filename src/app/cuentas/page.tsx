@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import {
@@ -70,6 +71,7 @@ function parseAccountMeta(rawName: string): { role: AccountRole; displayName: st
 
 export default function Cuentas() {
   const router = useRouter()
+  const [mounted, setMounted] = useState(false)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [rates, setRates] = useState<ExchangeRates>(DEFAULT_RATES)
   const [loading, setLoading] = useState(true)
@@ -85,7 +87,7 @@ export default function Cuentas() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editBalanceInput, setEditBalanceInput] = useState('')
 
-  // Transferencia directa entre cuentas
+  // Modal de transferencia directa entre cuentas
   const [showTransfer, setShowTransfer] = useState(false)
   const [fromAccId, setFromAccId] = useState('')
   const [toAccId, setToAccId] = useState('')
@@ -137,6 +139,7 @@ export default function Cuentas() {
   }
 
   useEffect(() => {
+    setMounted(true)
     loadRatesFromStorage()
     loadAccounts()
   }, [])
@@ -316,53 +319,29 @@ export default function Cuentas() {
         )
       : 0
 
-  return (
-    <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl font-light">Cuentas</h1>
-          <p className="text-sm text-zinc-400 mt-1">
-            Administra tus bancos, efectivo y billeteras
-          </p>
-        </div>
-
-        {accounts.length >= 2 && (
-          <button
-            type="button"
-            onClick={() => setShowTransfer(!showTransfer)}
-            className="ios-glass-surface hover:bg-white/10 text-zinc-100 text-xs font-medium px-4 py-2.5 rounded-xl self-start sm:self-auto transition-colors"
-          >
-            {showTransfer ? 'Cerrar transferencia' : '⇄ Transferir entre cuentas'}
-          </button>
-        )}
-      </div>
-
-      {/* Subtotales rápidos por divisa */}
-      {accounts.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 mb-6">
-          {ALL_CURRENCIES.map((curr) => (
-            <div
-              key={curr}
-              className="ios-glass-card rounded-2xl px-3.5 py-3"
-            >
-              <p className="text-[11px] text-zinc-400">Total {curr}</p>
-              <p className="text-sm md:text-base font-medium text-zinc-100 mt-0.5">
-                {formatMoney(totalsByCurrency[curr], curr)}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Bloque opcional de transferencia directa entre cuentas */}
-      {showTransfer && accounts.length >= 2 && (
+  const transferModalNode =
+    showTransfer && accounts.length >= 2 ? (
+      <div
+        className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        onClick={() => setShowTransfer(false)}
+      >
         <form
           onSubmit={handleTransfer}
-          className="ios-glass-surface rounded-2xl p-4 mb-6 border-sky-400/35 space-y-3"
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-lg rounded-3xl p-5 bg-[#12141b]/95 border border-sky-400/35 shadow-2xl space-y-3.5 text-white"
         >
-          <p className="text-xs text-sky-300 font-medium uppercase tracking-wider">
-            Transferencia entre cuentas propias
-          </p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-sky-300 font-medium uppercase tracking-wider">
+              Transferencia entre cuentas propias
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowTransfer(false)}
+              className="text-zinc-400 hover:text-white px-2"
+            >
+              ✕
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -370,7 +349,7 @@ export default function Cuentas() {
               <select
                 value={fromAccId}
                 onChange={(e) => setFromAccId(e.target.value)}
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
               >
                 {accounts.map((acc) => {
                   const meta = parseAccountMeta(acc.name)
@@ -388,7 +367,7 @@ export default function Cuentas() {
               <select
                 value={toAccId}
                 onChange={(e) => setToAccId(e.target.value)}
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
               >
                 {accounts.map((acc) => {
                   const meta = parseAccountMeta(acc.name)
@@ -403,7 +382,7 @@ export default function Cuentas() {
 
             <div>
               <label className="block text-[11px] text-zinc-400 mb-1">
-                Monto a enviar ({selectedOriginAcc ? normalizeCurrency(selectedOriginAcc.currency) : 'USD'})
+                Monto ({selectedOriginAcc ? normalizeCurrency(selectedOriginAcc.currency) : 'USD'})
               </label>
               <input
                 type="text"
@@ -412,7 +391,7 @@ export default function Cuentas() {
                 value={transferAmountInput}
                 onChange={(e) => setTransferAmountInput(sanitizeDecimalInput(e.target.value))}
                 required
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
               />
             </div>
           </div>
@@ -430,16 +409,61 @@ export default function Cuentas() {
             </p>
           )}
 
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowTransfer(false)}
+              className="px-4 py-2.5 rounded-xl text-sm text-zinc-300 bg-white/[0.06] border border-white/10"
+            >
+              Cancelar
+            </button>
             <button
               type="submit"
               disabled={transferring}
-              className="w-full sm:w-auto bg-white/95 text-zinc-950 rounded-xl px-5 py-2.5 text-sm font-medium disabled:opacity-50"
+              className="bg-white/95 text-zinc-950 rounded-xl px-5 py-2.5 text-sm font-medium disabled:opacity-50"
             >
               {transferring ? 'Transfiriendo...' : 'Confirmar transferencia'}
             </button>
           </div>
         </form>
+      </div>
+    ) : null
+
+  return (
+    <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
+      <div className="mb-6">
+        <h1 className="text-2xl font-light">Cuentas</h1>
+        <p className="text-sm text-zinc-400 mt-1">
+          Administra tus bancos, efectivo y billeteras
+        </p>
+      </div>
+
+      {/* Subtotales por divisa + botón Transferir al lado de Total COP */}
+      {accounts.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-6">
+          {ALL_CURRENCIES.map((curr) => (
+            <div
+              key={curr}
+              className="ios-glass-card rounded-2xl px-3.5 py-3"
+            >
+              <p className="text-[11px] text-zinc-400">Total {curr}</p>
+              <p className="text-sm md:text-base font-medium text-zinc-100 mt-0.5">
+                {formatMoney(totalsByCurrency[curr], curr)}
+              </p>
+            </div>
+          ))}
+
+          {accounts.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => setShowTransfer(true)}
+              className="ios-glass-surface hover:bg-white/15 border-sky-400/35 rounded-2xl px-3.5 py-3 flex flex-col items-start justify-center text-left transition-colors"
+            >
+              <span className="text-xs font-medium text-sky-300">⇄ Transferir</span>
+              <span className="text-[11px] text-zinc-400 mt-0.5">Entre cuentas propias</span>
+            </button>
+          )}
+        </div>
       )}
 
       {/* Formulario para agregar cuenta */}
@@ -608,6 +632,8 @@ export default function Cuentas() {
           })}
         </div>
       )}
+
+      {mounted && transferModalNode ? createPortal(transferModalNode, document.body) : null}
     </div>
   )
 }

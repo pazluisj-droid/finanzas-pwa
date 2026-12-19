@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import QuickAdd from '@/components/QuickAdd'
@@ -126,6 +127,7 @@ function formatDateDDMMYYYY(rawDate: string | null): string {
 
 export default function Planificados() {
   const router = useRouter()
+  const [mounted, setMounted] = useState(false)
   const [activeTab, setActiveTab] = useState<MainTab>('planificados')
   const [items, setItems] = useState<PlannedExpense[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
@@ -174,13 +176,9 @@ export default function Planificados() {
     []
   )
 
-  const debtDirectionOptions = useMemo(
-    () => [
-      { value: 'ME_DEBEN' as const, label: 'Me deben' },
-      { value: 'YO_DEBO' as const, label: 'Debo' },
-    ],
-    []
-  )
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   useEffect(() => {
     if (category === 'Servicios básicos') {
@@ -382,7 +380,6 @@ export default function Planificados() {
     await loadData()
   }
 
-  // Acciones de Deudas
   const handleCreateDebt = (e: React.FormEvent) => {
     e.preventDefault()
     const amount = Number(parseCommaNumber(debtAmountInput).toFixed(2))
@@ -531,6 +528,122 @@ export default function Planificados() {
   const currentSubOptions =
     category === 'Servicios básicos' ? BASIC_SERVICES_SUBITEMS : TRAVEL_SUBITEMS
 
+  const editDebtModalNode = editingDebt ? (
+    <div
+      className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      onClick={() => setEditingDebt(null)}
+    >
+      <form
+        onSubmit={handleSaveEditDebt}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-3xl p-5 bg-[#12141b]/95 border border-white/15 shadow-2xl space-y-3 text-white"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-medium">Editar deuda</h3>
+          <button
+            type="button"
+            onClick={() => setEditingDebt(null)}
+            className="text-zinc-400 hover:text-white px-2"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="relative grid grid-cols-2 bg-white/[0.07] border border-white/10 p-1 rounded-xl">
+          <div
+            aria-hidden="true"
+            className="absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ transform: `translateX(${editDebtDirection === 'YO_DEBO' ? '100%' : '0%'})` }}
+          />
+          <button
+            type="button"
+            onClick={() => setEditDebtDirection('ME_DEBEN')}
+            className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              editDebtDirection === 'ME_DEBEN' ? 'text-emerald-600' : 'text-emerald-400/75'
+            }`}
+          >
+            Me deben
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditDebtDirection('YO_DEBO')}
+            className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              editDebtDirection === 'YO_DEBO' ? 'text-red-600' : 'text-red-400/75'
+            }`}
+          >
+            Debo
+          </button>
+        </div>
+
+        <div>
+          <label className="block text-[11px] text-zinc-400 mb-1">Persona o entidad</label>
+          <input
+            type="text"
+            value={editDebtParty}
+            onChange={(e) => setEditDebtParty(e.target.value)}
+            required
+            className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="block text-[11px] text-zinc-400 mb-1">Concepto</label>
+          <input
+            type="text"
+            value={editDebtConcept}
+            onChange={(e) => setEditDebtConcept(e.target.value)}
+            required
+            className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={editDebtAmountInput}
+              onChange={(e) => setEditDebtAmountInput(sanitizeDecimalInput(e.target.value))}
+              required
+              className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
+            <select
+              value={editDebtCurrency}
+              onChange={(e) => setEditDebtCurrency(e.target.value as Currency)}
+              className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2 text-sm outline-none"
+            >
+              {ALL_CURRENCIES.map((curr) => (
+                <option key={curr} value={curr}>
+                  {curr}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setEditingDebt(null)}
+            className="px-4 py-2 rounded-xl text-xs text-zinc-300 bg-white/[0.06] border border-white/10"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="px-5 py-2 rounded-xl text-xs font-medium bg-white/95 text-zinc-950"
+          >
+            Guardar cambios
+          </button>
+        </div>
+      </form>
+    </div>
+  ) : null
+
   return (
     <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
@@ -545,7 +658,6 @@ export default function Planificados() {
           </p>
         </div>
 
-        {/* Selector principal deslizable Planificados / Deudas */}
         <SegmentedGlassControl
           ariaLabel="Sección principal"
           options={mainTabOptions}
@@ -557,7 +669,6 @@ export default function Planificados() {
 
       {activeTab === 'planificados' ? (
         <>
-          {/* Resumen pendiente */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
             <div className="ios-glass-surface rounded-2xl p-4">
               <p className="text-xs text-zinc-400">Pendiente planificado (ref. USD)</p>
@@ -569,7 +680,6 @@ export default function Planificados() {
             </div>
           </div>
 
-          {/* Formulario crear planificado */}
           <form
             onSubmit={handleCreate}
             className="ios-glass-surface rounded-2xl p-4 mb-6 space-y-3"
@@ -694,7 +804,6 @@ export default function Planificados() {
             </div>
           </form>
 
-          {/* Filtros por sección y pagados */}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div className="flex items-center gap-2">
               <label htmlFor="cat-filter" className="text-xs text-zinc-400">
@@ -728,7 +837,6 @@ export default function Planificados() {
             </button>
           </div>
 
-          {/* Secciones agrupadas */}
           {groupedByCategory.length === 0 ? (
             <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
               No hay gastos planificados en esta vista. Agrega uno arriba si quieres llevar ese control.
@@ -831,7 +939,6 @@ export default function Planificados() {
         </>
       ) : (
         <>
-          {/* Resumen de deudas con selector de divisa para ver el total */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
             <div className="ios-glass-surface rounded-2xl p-4 border-emerald-400/25">
               <div className="flex items-center justify-between gap-2">
@@ -876,15 +983,33 @@ export default function Planificados() {
             </div>
           </div>
 
-          {/* Subpestañas deslizables: Me deben / Debo */}
+          {/* Subpestañas deslizables: Me deben (verde) / Debo (rojo) */}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-            <SegmentedGlassControl
-              ariaLabel="Tipo de deuda"
-              options={debtDirectionOptions}
-              value={debtSubTab}
-              onChange={setDebtSubTab}
-              className="grid grid-cols-2"
-            />
+            <div className="relative grid grid-cols-2 w-64 bg-white/[0.07] border border-white/10 p-1 rounded-xl">
+              <div
+                aria-hidden="true"
+                className="absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ transform: `translateX(${debtSubTab === 'YO_DEBO' ? '100%' : '0%'})` }}
+              />
+              <button
+                type="button"
+                onClick={() => setDebtSubTab('ME_DEBEN')}
+                className={`relative z-10 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
+                  debtSubTab === 'ME_DEBEN' ? 'text-emerald-600' : 'text-emerald-400/80 hover:text-emerald-300'
+                }`}
+              >
+                Me deben
+              </button>
+              <button
+                type="button"
+                onClick={() => setDebtSubTab('YO_DEBO')}
+                className={`relative z-10 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
+                  debtSubTab === 'YO_DEBO' ? 'text-red-600' : 'text-red-400/80 hover:text-red-300'
+                }`}
+              >
+                Debo
+              </button>
+            </div>
 
             <button
               type="button"
@@ -895,25 +1020,24 @@ export default function Planificados() {
                   : 'ios-glass-card text-zinc-400'
               }`}
             >
-              {showSettledDebts ? 'Ocultar saldados' : 'Mostrar saldados'}
+              {showSettledDebts ? 'Ocultar saldadas' : 'Mostrar saldadas'}
             </button>
           </div>
 
-          {/* Formulario nueva deuda */}
           <form
             onSubmit={handleCreateDebt}
             className="ios-glass-surface rounded-2xl p-4 mb-6 space-y-3"
           >
             <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
-              {debtSubTab === 'ME_DEBEN' ? 'Registrar quien me debe' : 'Registrar lo que debo'}
+              {debtSubTab === 'ME_DEBEN' ? 'Registrar préstamo que me deben' : 'Registrar deuda que debo'}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Persona o app</label>
+                <label className="block text-[11px] text-zinc-400 mb-1">Persona o entidad</label>
                 <input
                   type="text"
-                  placeholder="Ej. Carlos / Banco"
+                  placeholder="Ej. Carlos, Banco, App..."
                   value={debtParty}
                   onChange={(e) => setDebtParty(e.target.value)}
                   required
@@ -921,11 +1045,11 @@ export default function Planificados() {
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-[11px] text-zinc-400 mb-1">Concepto</label>
                 <input
                   type="text"
-                  placeholder="Ej. Préstamo, comida, cuota..."
+                  placeholder="Ej. Almuerzo, préstamo..."
                   value={debtConcept}
                   onChange={(e) => setDebtConcept(e.target.value)}
                   required
@@ -933,50 +1057,48 @@ export default function Planificados() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="0,00"
-                    value={debtAmountInput}
-                    onChange={(e) => setDebtAmountInput(sanitizeDecimalInput(e.target.value))}
-                    required
-                    className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
-                  <select
-                    value={debtCurrency}
-                    onChange={(e) => setDebtCurrency(e.target.value as Currency)}
-                    className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-2.5 py-2.5 text-sm outline-none"
-                  >
-                    {ALL_CURRENCIES.map((curr) => (
-                      <option key={curr} value={curr}>
-                        {curr}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={debtAmountInput}
+                  onChange={(e) => setDebtAmountInput(sanitizeDecimalInput(e.target.value))}
+                  required
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
+                <select
+                  value={debtCurrency}
+                  onChange={(e) => setDebtCurrency(e.target.value as Currency)}
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                >
+                  {ALL_CURRENCIES.map((curr) => (
+                    <option key={curr} value={curr}>
+                      {curr}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex justify-end">
               <button
                 type="submit"
                 className="w-full sm:w-auto bg-white/95 text-zinc-950 rounded-xl px-6 py-2.5 text-sm font-medium"
               >
-                + Guardar deuda
+                + Agregar deuda
               </button>
             </div>
           </form>
 
-          {/* Listado de deudas */}
           {visibleDebts.length === 0 ? (
             <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
-              No hay registros en esta pestaña.
+              No hay registros en {debtSubTab === 'ME_DEBEN' ? 'Me deben' : 'Debo'} para esta vista.
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -987,16 +1109,16 @@ export default function Planificados() {
                     debt.settled ? 'opacity-60' : ''
                   }`}
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium text-base">{debt.party}</p>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-base">{debt.party}</span>
                       {debt.settled && (
                         <span className="text-[10px] font-medium bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-md">
-                          Saldado
+                          Saldada
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-zinc-400">{debt.concept}</p>
+                    <p className="text-xs text-zinc-400 mt-0.5">{debt.concept}</p>
                   </div>
 
                   <div className="flex items-center justify-between sm:justify-end gap-2.5">
@@ -1011,7 +1133,7 @@ export default function Planificados() {
                     <button
                       type="button"
                       onClick={() => openEditDebtModal(debt)}
-                      className="bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 text-xs px-3 py-1.5 rounded-xl transition-colors"
+                      className="text-xs bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-zinc-200 px-3 py-1.5 rounded-xl"
                     >
                       Editar
                     </button>
@@ -1019,7 +1141,7 @@ export default function Planificados() {
                     <button
                       type="button"
                       onClick={() => handleToggleDebtSettled(debt.id)}
-                      className="bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 text-xs px-3 py-1.5 rounded-xl transition-colors"
+                      className="text-xs bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-zinc-200 px-3 py-1.5 rounded-xl"
                     >
                       {debt.settled ? 'Reabrir' : 'Saldar'}
                     </button>
@@ -1028,7 +1150,6 @@ export default function Planificados() {
                       type="button"
                       onClick={() => handleDeleteDebt(debt.id)}
                       className="text-xs text-zinc-400 hover:text-red-400 px-1.5 py-1"
-                      title="Eliminar"
                     >
                       ✕
                     </button>
@@ -1040,99 +1161,8 @@ export default function Planificados() {
         </>
       )}
 
-      {/* Modal de edición de deuda */}
-      {editingDebt && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
-          <form
-            onSubmit={handleSaveEditDebt}
-            className="ios-glass-modal w-full max-w-md rounded-3xl p-5 space-y-3.5"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-medium">Editar deuda</h3>
-              <button
-                type="button"
-                onClick={() => setEditingDebt(null)}
-                className="text-zinc-400 hover:text-white px-2 py-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <SegmentedGlassControl
-              ariaLabel="Tipo de deuda a editar"
-              options={debtDirectionOptions}
-              value={editDebtDirection}
-              onChange={setEditDebtDirection}
-              className="grid grid-cols-2 w-full"
-            />
-
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Persona o app</label>
-              <input
-                type="text"
-                value={editDebtParty}
-                onChange={(e) => setEditDebtParty(e.target.value)}
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Concepto</label>
-              <input
-                type="text"
-                value={editDebtConcept}
-                onChange={(e) => setEditDebtConcept(e.target.value)}
-                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={editDebtAmountInput}
-                  onChange={(e) => setEditDebtAmountInput(sanitizeDecimalInput(e.target.value))}
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
-                <select
-                  value={editDebtCurrency}
-                  onChange={(e) => setEditDebtCurrency(e.target.value as Currency)}
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none"
-                >
-                  {ALL_CURRENCIES.map((curr) => (
-                    <option key={curr} value={curr}>
-                      {curr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingDebt(null)}
-                className="px-4 py-2 rounded-xl text-xs text-zinc-300 bg-white/[0.06]"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl text-xs font-medium bg-white/95 text-zinc-950"
-              >
-                Guardar cambios
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       <QuickAdd accounts={accounts} onSaved={loadData} />
+      {mounted && editDebtModalNode ? createPortal(editDebtModalNode, document.body) : null}
     </div>
   )
 }

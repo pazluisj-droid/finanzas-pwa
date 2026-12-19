@@ -2,42 +2,86 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Inicio' },
-  { href: '/movimientos', label: 'Movimientos' },
-  { href: '/planificados', label: 'Planificados' },
-  { href: '/cuentas', label: 'Cuentas' },
+const navItems = [
+  { href: '/', label: 'Inicio', icon: '🏠' },
+  { href: '/movimientos', label: 'Movimientos', icon: '💳' },
+  { href: '/planificados', label: 'Planificados', icon: '📅' },
+  { href: '/cuentas', label: 'Cuentas', icon: '🏦' },
 ]
 
 export default function BottomNav() {
   const pathname = usePathname()
+  const navRef = useRef<HTMLDivElement | null>(null)
+  const itemRefs = useRef<(HTMLAnchorElement | null)[]>([])
 
-  if (pathname === '/login') return null
+  const activeIndex = Math.max(
+    0,
+    navItems.findIndex((item) =>
+      item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
+    )
+  )
+
+  const [pill, setPill] = useState({ left: 0, width: 0, ready: false })
+
+  useEffect(() => {
+    const updatePill = () => {
+      const container = navRef.current
+      const activeEl = itemRefs.current[activeIndex]
+      if (!container || !activeEl) return
+      const cRect = container.getBoundingClientRect()
+      const aRect = activeEl.getBoundingClientRect()
+      setPill({
+        left: aRect.left - cRect.left,
+        width: aRect.width,
+        ready: true,
+      })
+    }
+
+    updatePill()
+    const raf = requestAnimationFrame(updatePill)
+    window.addEventListener('resize', updatePill)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', updatePill)
+    }
+  }, [activeIndex, pathname])
 
   return (
     <nav
       aria-label="Navegación principal"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-md"
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-lg z-[900] pointer-events-none"
     >
-      <div className="ios-glass-modal rounded-2xl p-1.5 grid grid-cols-4 gap-1">
-        {NAV_ITEMS.map((item) => {
-          const active =
-            item.href === '/'
-              ? pathname === '/'
-              : pathname.startsWith(item.href)
+      <div
+        ref={navRef}
+        className="pointer-events-auto relative grid grid-cols-4 items-center rounded-2xl p-1.5 bg-[#12151e]/85 backdrop-blur-2xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.55)]"
+      >
+        <div
+          aria-hidden="true"
+          className="absolute top-1.5 bottom-1.5 rounded-xl bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{
+            left: `${pill.left}px`,
+            width: `${pill.width}px`,
+            opacity: pill.ready ? 1 : 0,
+          }}
+        />
 
+        {navItems.map((item, idx) => {
+          const active = idx === activeIndex
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`text-center py-2 px-2 rounded-xl text-xs font-medium transition-all duration-200 ${
-                active
-                  ? 'bg-white/90 text-zinc-950 shadow-sm'
-                  : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
+              ref={(el) => {
+                itemRefs.current[idx] = el
+              }}
+              className={`relative z-10 flex flex-col items-center justify-center py-1.5 rounded-xl transition-colors duration-200 ${
+                active ? 'text-white font-medium' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              {item.label}
+              <span className="text-base leading-none mb-0.5">{item.icon}</span>
+              <span className="text-[11px] leading-tight">{item.label}</span>
             </Link>
           )
         })}
