@@ -9,7 +9,7 @@ import {
   normalizeCurrency,
   parseCommaNumber,
 } from '@/lib/rates'
-import type { Account, Currency, ExchangeRates } from '@/types'
+import type { Account, ExchangeRates } from '@/types'
 
 interface Props {
   accounts: Account[]
@@ -41,7 +41,7 @@ interface SpeechRecognitionInstanceLike {
 type SpeechRecognitionConstructorLike = new () => SpeechRecognitionInstanceLike
 
 type PagoMovilKind = 'P2P' | 'P2C'
-type FxPurchaseKind = 'INTERVENCION' | 'MENUDEO'
+type FxPurchaseKind = 'INTERVENCION' | 'MENUDEO' | 'MESA_CAMBIO'
 
 const PM_FEE_RATES: Record<PagoMovilKind, number> = {
   P2P: 0.003, // 0.3%
@@ -51,18 +51,42 @@ const PM_FEE_RATES: Record<PagoMovilKind, number> = {
 const FX_FEE_RATES: Record<FxPurchaseKind, number> = {
   INTERVENCION: 0.005, // 0.5% electrónica
   MENUDEO: 0.002, // 0.2% efectivo
+  MESA_CAMBIO: 0.0025, // 0.25% electrónica
+}
+
+function sanitizeDecimalInput(raw: string): string {
+  const normalized = raw.replace(/\s+/g, '').replace(/\./g, ',')
+  let result = ''
+  let seenSeparator = false
+
+  for (const ch of normalized) {
+    if (/\d/.test(ch)) {
+      result += ch
+    } else if (ch === ',' && !seenSeparator) {
+      result += result.length === 0 ? '0,' : ','
+      seenSeparator = true
+    }
+  }
+
+  const parts = result.split(',')
+  if (parts.length === 2) {
+    return `${parts[0]},${parts[1].slice(0, 2)}`
+  }
+  return result
 }
 
 export default function QuickAdd({ accounts, onSaved }: Props) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
+  const [amountInput, setAmountInput] = useState('')
+  const [selectedAccountId, setSelectedAccountId] = useState('')
   const [txType, setTxType] = useState<'gasto' | 'ingreso' | 'divisas'>('gasto')
   const [isPagoMovil, setIsPagoMovil] = useState(false)
   const [pmKind, setPmKind] = useState<PagoMovilKind>('P2P')
   const [listening, setListening] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  // Estados dedicados para compra de divisas (Intervención 0,5% / Menudeo 0,2%)
+  // Estados dedicados para compra de divisas (Intervención 0,5% / Menudeo 0,2% / Mesa de cambio 0,25%)
   const [fxKind, setFxKind] = useState<FxPurchaseKind>('INTERVENCION')
   const [fxUsdInput, setFxUsdInput] = useState('100')
   const [fxRateInput, setFxRateInput] = useState('')
@@ -93,6 +117,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       })
     )
 
+    if (!selectedAccountId && accounts.length > 0) {
+      const defaultAcc = bsAccounts[0] || accounts[0]
+      setSelectedAccountId(defaultAcc.id)
+    }
+
     if (!sourceAccountId && bsAccounts.length > 0) {
       setSourceAccountId(bsAccounts[0].id)
     } else if (!sourceAccountId && accounts.length > 0) {
@@ -115,13 +144,14 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   }
 
   const detectFxKindInText = (input: string): FxPurchaseKind | null => {
+    if (/\b(mesa(\s+de)?\s*cambio)\b/i.test(input)) return 'MESA_CAMBIO'
     if (/\b(menudeo|efectivo|taquilla)\b/i.test(input)) return 'MENUDEO'
-    if (/\b(intervenci[oó]n|electr[oó]nic[oa]s?|mesa)\b/i.test(input)) return 'INTERVENCION'
+    if (/\b(intervenci[oó]n|electr[oó]nic[oa]s?)\b/i.test(input)) return 'INTERVENCION'
     return null
   }
 
   useEffect(() => {
-    if (/\b(intervenci[oó]n|menudeo|comprar\s+d[oó]lares|divisas?)\b/i.test(text)) {
+    if (/\b(intervenci[oó]n|menudeo|mesa(\s+de)?\s*cambio|comprar\s+d[oó]lares|divisas?)\b/i.test(text)) {
       setTxType('divisas')
       const detectedFx = detectFxKindInText(text)
       if (detectedFx) setFxKind(detectedFx)
@@ -138,59 +168,20 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     }
   }, [text])
 
-  const parse = (input: string) => {
-    const clean = input.toLowerCase().trim()
-    const amountMatch = clean.match(/(\d+[.,]?\d*)/)
-    const amount = amountMatch ? parseFloat(amountMatch[1].replace(',', '.')) : 0
+  const activeAccount =
+    accounts.find((a) => a.id === selectedAccountId) || accounts[0]
+  const activeCurrency = activeAccount
+    ? normalizeCurrency(activeAccount.currency)
+    : 'USD'
 
-    let explicitCurrency: Currency | null = null
-    if (/\b(bs|ves|bolivar|bolivares)\b/.test(clean)) explicitCurrency = 'BS'
-    else if (/\b(eur|euro|euros|€)\b/.test(clean)) explicitCurrency = 'EUR'
-    else if (/\b(cop|peso|pesos)\b/.test(clean)) explicitCurrency = 'COP'
-    else if (/\b(usdt|tether)\b/.test(clean)) explicitCurrency = 'USDT'
-    else if (/\b(usd|dolar|dolares)\b|\$/.test(clean)) explicitCurrency = 'USD'
-
-    const matchedAccount =
-      accounts.find((a) => clean.includes(a.name.toLowerCase())) ||
-      (explicitCurrency
-        ? accounts.find((a) => normalizeCurrency(a.currency) === explicitCurrency)
-        : undefined) ||
-      accounts[0]
-
-    const currency: Currency = matchedAccount
-      ? normalizeCurrency(matchedAccount.currency)
-      : explicitCurrency || 'USD'
-
-    const note = input
-      .replace(/(\d+[.,]?\d*)/g, '')
-      .replace(/\b(bs|ves|eur|euro|euros|cop|peso|pesos|usd|usdt|bolivares|bolivar|dolares|dolar|tether|\$|€)\b/gi, '')
-      .replace(
-        matchedAccount
-          ? new RegExp(matchedAccount.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
-          : /$^/,
-        ''
-      )
-      .replace(/\s+/g, ' ')
-      .trim()
-
-    const applyPm = txType === 'gasto' && (isPagoMovil || detectPagoMovilInText(input))
-    const activeKind: PagoMovilKind = detectPmKindInText(input) || pmKind
-    const feeRate = PM_FEE_RATES[activeKind]
-    const feePctLabel = activeKind === 'P2C' ? '1,5%' : '0,3%'
-    const feeAmount = applyPm ? Number((amount * feeRate).toFixed(2)) : 0
-    const totalAmount = Number((amount + feeAmount).toFixed(2))
-
-    return {
-      amount,
-      feeAmount,
-      totalAmount,
-      applyPm,
-      pmKind: activeKind,
-      feePctLabel,
-      currency,
-      account: matchedAccount,
-      note,
+  const getFxMeta = (kind: FxPurchaseKind) => {
+    if (kind === 'MESA_CAMBIO') {
+      return { feeRate: FX_FEE_RATES.MESA_CAMBIO, pctLabel: '0,25%', labelShort: 'Mesa de cambio' }
     }
+    if (kind === 'MENUDEO') {
+      return { feeRate: FX_FEE_RATES.MENUDEO, pctLabel: '0,2%', labelShort: 'Menudeo' }
+    }
+    return { feeRate: FX_FEE_RATES.INTERVENCION, pctLabel: '0,5%', labelShort: 'Intervención' }
   }
 
   const saveFxPurchase = async () => {
@@ -222,16 +213,14 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const feeRate = FX_FEE_RATES[fxKind]
-      const feePctLabel = fxKind === 'INTERVENCION' ? '0,5%' : '0,2%'
-      const labelShort = fxKind === 'INTERVENCION' ? 'Intervención' : 'Menudeo'
+      const fxMeta = getFxMeta(fxKind)
 
       const baseBs = Number((usdPurchased * rateUsed).toFixed(2))
-      const feeBs = Number((baseBs * feeRate).toFixed(2))
+      const feeBs = Number((baseBs * fxMeta.feeRate).toFixed(2))
       const totalBsDebited = Number((baseBs + feeBs).toFixed(2))
 
       const dstCurr = normalizeCurrency(dstAcc.currency)
-      const customNote = text.trim() || `${labelShort} ${usdPurchased} ${dstCurr}`
+      const customNote = text.trim() || `${fxMeta.labelShort} ${usdPurchased} ${dstCurr}`
 
       const encodedNote = `[FX|kind=${fxKind}|usd=${usdPurchased}|dstCurr=${dstCurr}|rate=${rateUsed}|baseBs=${baseBs}|feeBs=${feeBs}|totalBs=${totalBsDebited}|src=${encodeURIComponent(srcAcc.name)}|dst=${encodeURIComponent(dstAcc.name)}] ${customNote}`
 
@@ -249,8 +238,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         return
       }
 
-      const nextSrcBalance = Number(srcAcc.balance) - totalBsDebited
-      const nextDstBalance = Number(dstAcc.balance) + usdPurchased
+      const nextSrcBalance = Number((Number(srcAcc.balance) - totalBsDebited).toFixed(2))
+      const nextDstBalance = Number((Number(dstAcc.balance) + usdPurchased).toFixed(2))
 
       const [{ error: srcErr }, { error: dstErr }] = await Promise.all([
         supabase.from('accounts').update({ balance: nextSrcBalance }).eq('id', srcAcc.id),
@@ -263,6 +252,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       }
 
       setText('')
+      setAmountInput('')
       setTxType('gasto')
       setOpen(false)
       onSaved()
@@ -277,10 +267,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       return
     }
 
-    if (!text.trim() || saving) return
-    const parsed = parse(text)
-    if (!parsed.account || parsed.amount <= 0) {
-      alert('Escribe un monto válido y asegúrate de tener al menos una cuenta creada.')
+    if (saving) return
+
+    const baseAmount = Number(parseCommaNumber(amountInput).toFixed(2))
+    if (!activeAccount || baseAmount <= 0) {
+      alert('Selecciona una cuenta e ingresa un monto válido mayor a 0.')
       return
     }
 
@@ -289,23 +280,23 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
+      const applyPm = txType === 'gasto' && isPagoMovil
+      const feeRate = PM_FEE_RATES[pmKind]
+      const feeAmount = applyPm ? Number((baseAmount * feeRate).toFixed(2)) : 0
+      const totalAmount = Number((baseAmount + feeAmount).toFixed(2))
+
       const cleanConcept =
-        parsed.note
-          .replace(/\b(pago\s*m[oó]vil|pm|p2p|p2c)\b/gi, '')
-          .replace(/\s+/g, ' ')
-          .trim() || `Pago Móvil ${parsed.pmKind}`
+        text.trim() || (applyPm ? `Pago Móvil ${pmKind}` : txType === 'gasto' ? 'Gasto' : 'Ingreso')
 
-      const finalNote = parsed.applyPm
-        ? `[PM|kind=${parsed.pmKind}|base=${parsed.amount}|fee=${parsed.feeAmount}|total=${parsed.totalAmount}|curr=${parsed.currency}] ${cleanConcept}`
-        : parsed.note || null
-
-      const amountToStoreAndApply = parsed.applyPm ? parsed.totalAmount : parsed.amount
+      const finalNote = applyPm
+        ? `[PM|kind=${pmKind}|base=${baseAmount}|fee=${feeAmount}|total=${totalAmount}|curr=${activeCurrency}] ${cleanConcept}`
+        : cleanConcept
 
       const { error: txError } = await supabase.from('transactions').insert({
         user_id: user.id,
-        account_id: parsed.account.id,
+        account_id: activeAccount.id,
         type: txType,
-        amount: amountToStoreAndApply,
+        amount: totalAmount,
         note: finalNote,
         date: new Date().toISOString().split('T')[0],
       })
@@ -315,16 +306,16 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         return
       }
 
-      const currentBalance = Number(parsed.account.balance)
+      const currentBalance = Number(activeAccount.balance)
       const newBalance =
         txType === 'gasto'
-          ? currentBalance - amountToStoreAndApply
-          : currentBalance + amountToStoreAndApply
+          ? Number((currentBalance - totalAmount).toFixed(2))
+          : Number((currentBalance + totalAmount).toFixed(2))
 
       const { error: accError } = await supabase
         .from('accounts')
         .update({ balance: newBalance })
-        .eq('id', parsed.account.id)
+        .eq('id', activeAccount.id)
 
       if (accError) {
         alert(accError.message)
@@ -332,6 +323,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       }
 
       setText('')
+      setAmountInput('')
       setTxType('gasto')
       setIsPagoMovil(false)
       setPmKind('P2P')
@@ -369,18 +361,24 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     )
   }
 
-  const preview = parse(text)
-
   // Vista previa en vivo para Compra de Divisas
   const fxUsdVal = parseCommaNumber(fxUsdInput)
   const fxRateVal = parseCommaNumber(fxRateInput)
-  const fxFeeRate = FX_FEE_RATES[fxKind]
-  const fxFeePctLabel = fxKind === 'INTERVENCION' ? '0,5%' : '0,2%'
+  const fxMeta = getFxMeta(fxKind)
   const fxBaseBs = Number((fxUsdVal * fxRateVal).toFixed(2))
-  const fxFeeBs = Number((fxBaseBs * fxFeeRate).toFixed(2))
+  const fxFeeBs = Number((fxBaseBs * fxMeta.feeRate).toFixed(2))
   const fxTotalBs = Number((fxBaseBs + fxFeeBs).toFixed(2))
   const dstAccountObj = accounts.find((a) => a.id === destAccountId)
   const dstCurrLabel = dstAccountObj ? normalizeCurrency(dstAccountObj.currency) : 'USD'
+
+  // Vista previa en vivo para Gasto / Ingreso / Pago Móvil
+  const baseAmountPreview = parseCommaNumber(amountInput)
+  const applyPmPreview = txType === 'gasto' && isPagoMovil
+  const pmFeePctLabel = pmKind === 'P2C' ? '1,5%' : '0,3%'
+  const pmFeeAmount = applyPmPreview
+    ? Number((baseAmountPreview * PM_FEE_RATES[pmKind]).toFixed(2))
+    : 0
+  const pmTotalAmount = Number((baseAmountPreview + pmFeeAmount).toFixed(2))
 
   return (
     <div className="fixed inset-0 bg-black/60 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
@@ -429,32 +427,45 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
         {txType === 'divisas' ? (
           <div className="space-y-3">
-            {/* Modalidad Intervención (0,5%) vs Menudeo (0,2%) */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* Modalidad Intervención (0,5%) / Menudeo (0,2%) / Mesa de cambio (0,25%) */}
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => setFxKind('INTERVENCION')}
-                className={`p-2.5 rounded-xl border text-left transition-colors ${
+                className={`p-2 rounded-xl border text-left transition-colors ${
                   fxKind === 'INTERVENCION'
                     ? 'bg-sky-400/15 border-sky-400 text-white'
                     : 'bg-zinc-800/70 border-zinc-700 text-zinc-400'
                 }`}
               >
-                <p className="text-xs font-medium">Intervención (0,5%)</p>
-                <p className="text-[10px] text-zinc-400 mt-0.5">Divisa electrónica</p>
+                <p className="text-[11px] font-medium leading-tight">Intervención</p>
+                <p className="text-[10px] text-zinc-400 mt-0.5">0,5% · Elect.</p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setFxKind('MENUDEO')}
-                className={`p-2.5 rounded-xl border text-left transition-colors ${
+                className={`p-2 rounded-xl border text-left transition-colors ${
                   fxKind === 'MENUDEO'
                     ? 'bg-sky-400/15 border-sky-400 text-white'
                     : 'bg-zinc-800/70 border-zinc-700 text-zinc-400'
                 }`}
               >
-                <p className="text-xs font-medium">Menudeo (0,2%)</p>
-                <p className="text-[10px] text-zinc-400 mt-0.5">Divisa en efectivo</p>
+                <p className="text-[11px] font-medium leading-tight">Menudeo</p>
+                <p className="text-[10px] text-zinc-400 mt-0.5">0,2% · Efect.</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFxKind('MESA_CAMBIO')}
+                className={`p-2 rounded-xl border text-left transition-colors ${
+                  fxKind === 'MESA_CAMBIO'
+                    ? 'bg-sky-400/15 border-sky-400 text-white'
+                    : 'bg-zinc-800/70 border-zinc-700 text-zinc-400'
+                }`}
+              >
+                <p className="text-[11px] font-medium leading-tight">Mesa cambio</p>
+                <p className="text-[10px] text-zinc-400 mt-0.5">0,25% · Elect.</p>
               </button>
             </div>
 
@@ -536,7 +547,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 <span className="text-zinc-200">{formatMoney(fxBaseBs, 'BS')}</span>
               </div>
               <div className="flex justify-between text-zinc-400">
-                <span>Comisión {fxFeePctLabel}:</span>
+                <span>Comisión {fxMeta.pctLabel}:</span>
                 <span className="text-amber-300">+{formatMoney(fxFeeBs, 'BS')}</span>
               </div>
               <div className="flex justify-between pt-1.5 border-t border-zinc-800 font-medium">
@@ -559,10 +570,10 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
             </button>
           </div>
         ) : (
-          <>
+          <div className="space-y-3">
             {/* Toggle Pago Móvil + selector P2P (0,3%) / P2C (1,5%) solo en gastos */}
             {txType === 'gasto' && (
-              <div className="bg-zinc-800/70 border border-zinc-700/60 rounded-xl px-3.5 py-2.5 mb-3 space-y-2.5">
+              <div className="bg-zinc-800/70 border border-zinc-700/60 rounded-xl px-3.5 py-2.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-medium text-zinc-200">Pago Móvil</p>
@@ -589,7 +600,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                       type="button"
                       onClick={() => setPmKind('P2P')}
                       className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                        preview.pmKind === 'P2P'
+                        pmKind === 'P2P'
                           ? 'bg-white text-black'
                           : 'bg-zinc-900 text-zinc-300 border border-zinc-700'
                       }`}
@@ -600,7 +611,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                       type="button"
                       onClick={() => setPmKind('P2C')}
                       className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                        preview.pmKind === 'P2C'
+                        pmKind === 'P2C'
                           ? 'bg-white text-black'
                           : 'bg-zinc-900 text-zinc-300 border border-zinc-700'
                       }`}
@@ -612,17 +623,55 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               </div>
             )}
 
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Ej: Pago móvil P2C farmacia 800 BS · Café 450 BS"
-              inputMode="text"
-              autoFocus
-              className="w-full bg-zinc-800 rounded-xl p-4 text-lg min-h-[100px] outline-none resize-none"
-              style={{ fontSize: '18px' }}
-            />
+            {/* Selector explícito de cuenta / banco / billetera */}
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">
+                {txType === 'gasto' ? 'Cargar a cuenta / banco' : 'Abonar en cuenta / banco'}
+              </label>
+              <select
+                value={activeAccount?.id || ''}
+                onChange={(e) => setSelectedAccountId(e.target.value)}
+                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name} ({normalizeCurrency(acc.currency)})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <div className="flex gap-2 mt-4">
+            {/* Monto con divisa automática de la cuenta seleccionada */}
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">
+                Monto ({activeCurrency})
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="0,00"
+                value={amountInput}
+                onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
+                className="w-full bg-zinc-800 rounded-xl px-4 py-3 text-lg outline-none"
+                style={{ fontSize: '18px' }}
+              />
+            </div>
+
+            {/* Concepto o descripción */}
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">
+                Concepto o descripción
+              </label>
+              <textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Ej: Farmacia, café, pago de servicio..."
+                inputMode="text"
+                className="w-full bg-zinc-800 rounded-xl px-4 py-3 text-sm min-h-[76px] outline-none resize-none"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-1">
               <button
                 type="button"
                 onClick={startVoice}
@@ -640,26 +689,25 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               </button>
             </div>
 
-            {text && (
-              <div className="text-xs text-zinc-400 mt-3 space-y-1">
+            {baseAmountPreview > 0 && (
+              <div className="text-xs text-zinc-400 pt-1 space-y-1">
                 <p>
-                  Detectado ({txType}):{' '}
+                  Se {txType === 'gasto' ? 'debitará de' : 'sumará en'}{' '}
+                  <span className="text-zinc-200">{activeAccount?.name || 'Sin cuenta'}</span>:{' '}
                   <span className="text-zinc-200">
-                    {formatMoney(preview.amount, preview.currency)}
-                  </span>{' '}
-                  → <span className="text-zinc-200">{preview.account?.name || 'Sin cuenta'}</span>
-                  {preview.note ? ` (${preview.note})` : ''}
+                    {formatMoney(applyPmPreview ? pmTotalAmount : baseAmountPreview, activeCurrency)}
+                  </span>
                 </p>
-                {preview.applyPm && (
+                {applyPmPreview && (
                   <p className="text-amber-300">
-                    Pago Móvil {preview.pmKind}: {formatMoney(preview.amount, preview.currency)} + Comisión{' '}
-                    {preview.feePctLabel} ({formatMoney(preview.feeAmount, preview.currency)}) = Total{' '}
-                    <strong>{formatMoney(preview.totalAmount, preview.currency)}</strong>
+                    Pago Móvil {pmKind}: {formatMoney(baseAmountPreview, activeCurrency)} + Comisión{' '}
+                    {pmFeePctLabel} ({formatMoney(pmFeeAmount, activeCurrency)}) = Total{' '}
+                    <strong>{formatMoney(pmTotalAmount, activeCurrency)}</strong>
                   </p>
                 )}
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>

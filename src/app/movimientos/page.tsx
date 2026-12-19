@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import QuickAdd from '@/components/QuickAdd'
-import { formatMoney, normalizeCurrency } from '@/lib/rates'
+import { formatMoney, normalizeCurrency, parseCommaNumber } from '@/lib/rates'
 import type { Account, Currency, Transaction } from '@/types'
 
 type PagoMovilKind = 'P2P' | 'P2C'
-type FxPurchaseKind = 'INTERVENCION' | 'MENUDEO'
+type FxPurchaseKind = 'INTERVENCION' | 'MENUDEO' | 'MESA_CAMBIO'
 
 interface ParsedNoteMeta {
   isPagoMovil: boolean
@@ -30,6 +30,7 @@ interface ParsedNoteMeta {
   fxSrcName: string
   fxDstName: string
   concept: string
+  rawPrefix: string
 }
 
 const MONTH_NAMES: Record<string, string> = {
@@ -52,6 +53,27 @@ const MONTH_OPTIONS = Object.entries(MONTH_NAMES).map(([value, label]) => ({
   label,
 }))
 
+function sanitizeDecimalInput(raw: string): string {
+  const normalized = raw.replace(/\s+/g, '').replace(/\./g, ',')
+  let result = ''
+  let seenSeparator = false
+
+  for (const ch of normalized) {
+    if (/\d/.test(ch)) {
+      result += ch
+    } else if (ch === ',' && !seenSeparator) {
+      result += result.length === 0 ? '0,' : ','
+      seenSeparator = true
+    }
+  }
+
+  const parts = result.split(',')
+  if (parts.length === 2) {
+    return `${parts[0]},${parts[1].slice(0, 2)}`
+  }
+  return result
+}
+
 function extractYearMonth(rawDate: string): { year: string; month: string } {
   const isoMatch = rawDate?.match(/^(\d{4})-(\d{2})-(\d{2})/)
   if (isoMatch) {
@@ -65,6 +87,12 @@ function extractYearMonth(rawDate: string): { year: string; month: string } {
     }
   }
   return { year: '0000', month: '01' }
+}
+
+function getFxLabelAndFee(kind: FxPurchaseKind): { label: string; pct: string } {
+  if (kind === 'MESA_CAMBIO') return { label: 'Mesa de cambio', pct: '0,25%' }
+  if (kind === 'MENUDEO') return { label: 'Menudeo', pct: '0,2%' }
+  return { label: 'Intervención', pct: '0,5%' }
 }
 
 function parseTransactionNote(
@@ -97,15 +125,23 @@ function parseTransactionNote(
       pmCurrency: null,
       ...emptyFx,
       concept: '',
+      rawPrefix: '',
     }
   }
 
   const fxMatch = rawNote.match(
-    /^\[FX\|kind=(INTERVENCION|MENUDEO)\|usd=([\d.]+)\|dstCurr=([A-Za-z]+)\|rate=([\d.]+)\|baseBs=([\d.]+)\|feeBs=([\d.]+)\|totalBs=([\d.]+)\|src=([^|]*)\|dst=([^\]]*)\]\s*(.*)$/i
+    /^(\[FX\|kind=(INTERVENCION|MENUDEO|MESA_CAMBIO)\|usd=([\d.]+)\|dstCurr=([A-Za-z]+)\|rate=([\d.]+)\|baseBs=([\d.]+)\|feeBs=([\d.]+)\|totalBs=([\d.]+)\|src=([^|]*)\|dst=([^\]]*)\])\s*(.*)$/i
   )
 
   if (fxMatch) {
-    const kind: FxPurchaseKind = fxMatch[1].toUpperCase() === 'MENUDEO' ? 'MENUDEO' : 'INTERVENCION'
+    const rawKind = fxMatch[2].toUpperCase()
+    const kind: FxPurchaseKind =
+      rawKind === 'MESA_CAMBIO'
+        ? 'MESA_CAMBIO'
+        : rawKind === 'MENUDEO'
+          ? 'MENUDEO'
+          : 'INTERVENCION'
+    const fxMeta = getFxLabelAndFee(kind)
     return {
       isPagoMovil: false,
       pmKind: 'P2P',
@@ -116,31 +152,30 @@ function parseTransactionNote(
       pmCurrency: null,
       isFxPurchase: true,
       fxKind: kind,
-      fxFeePctLabel: kind === 'INTERVENCION' ? '0,5%' : '0,2%',
-      fxUsdPurchased: parseFloat(fxMatch[2]) || 0,
-      fxDstCurrency: normalizeCurrency(fxMatch[3]),
-      fxRate: parseFloat(fxMatch[4]) || 0,
-      fxBaseBs: parseFloat(fxMatch[5]) || 0,
-      fxFeeBs: parseFloat(fxMatch[6]) || 0,
-      fxTotalBs: parseFloat(fxMatch[7]) || fallbackAmount,
-      fxSrcName: decodeURIComponent(fxMatch[8] || ''),
-      fxDstName: decodeURIComponent(fxMatch[9] || ''),
-      concept:
-        fxMatch[10]?.trim() ||
-        (kind === 'INTERVENCION' ? 'Compra Intervención electrónica' : 'Compra Menudeo efectivo'),
+      fxFeePctLabel: fxMeta.pct,
+      fxUsdPurchased: parseFloat(fxMatch[3]) || 0,
+      fxDstCurrency: normalizeCurrency(fxMatch[4]),
+      fxRate: parseFloat(fxMatch[5]) || 0,
+      fxBaseBs: parseFloat(fxMatch[6]) || 0,
+      fxFeeBs: parseFloat(fxMatch[7]) || 0,
+      fxTotalBs: parseFloat(fxMatch[8]) || fallbackAmount,
+      fxSrcName: decodeURIComponent(fxMatch[9] || ''),
+      fxDstName: decodeURIComponent(fxMatch[10] || ''),
+      concept: fxMatch[11]?.trim() || `Compra ${fxMeta.label}`,
+      rawPrefix: fxMatch[1],
     }
   }
 
   const pmNewMatch = rawNote.match(
-    /^\[PM\|kind=(P2P|P2C)\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\]\s*(.*)$/i
+    /^(\[PM\|kind=(P2P|P2C)\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\])\s*(.*)$/i
   )
 
   if (pmNewMatch) {
-    const kind = pmNewMatch[1].toUpperCase() === 'P2C' ? 'P2C' : 'P2P'
-    const base = parseFloat(pmNewMatch[2])
-    const fee = parseFloat(pmNewMatch[3])
-    const total = parseFloat(pmNewMatch[4])
-    const pmCurr = pmNewMatch[5] ? normalizeCurrency(pmNewMatch[5]) : curr
+    const kind = pmNewMatch[2].toUpperCase() === 'P2C' ? 'P2C' : 'P2P'
+    const base = parseFloat(pmNewMatch[3])
+    const fee = parseFloat(pmNewMatch[4])
+    const total = parseFloat(pmNewMatch[5])
+    const pmCurr = pmNewMatch[6] ? normalizeCurrency(pmNewMatch[6]) : curr
     return {
       isPagoMovil: true,
       pmKind: kind,
@@ -150,19 +185,20 @@ function parseTransactionNote(
       totalAmount: isNaN(total) ? fallbackAmount : total,
       pmCurrency: pmCurr,
       ...emptyFx,
-      concept: pmNewMatch[6]?.trim() || `Pago Móvil ${kind}`,
+      concept: pmNewMatch[7]?.trim() || `Pago Móvil ${kind}`,
+      rawPrefix: pmNewMatch[1],
     }
   }
 
   const pmLegacyMatch = rawNote.match(
-    /^\[PM\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\]\s*(.*)$/
+    /^(\[PM\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\])\s*(.*)$/
   )
 
   if (pmLegacyMatch) {
-    const base = parseFloat(pmLegacyMatch[1])
-    const fee = parseFloat(pmLegacyMatch[2])
-    const total = parseFloat(pmLegacyMatch[3])
-    const pmCurr = pmLegacyMatch[4] ? normalizeCurrency(pmLegacyMatch[4]) : curr
+    const base = parseFloat(pmLegacyMatch[2])
+    const fee = parseFloat(pmLegacyMatch[3])
+    const total = parseFloat(pmLegacyMatch[4])
+    const pmCurr = pmLegacyMatch[5] ? normalizeCurrency(pmLegacyMatch[5]) : curr
     return {
       isPagoMovil: true,
       pmKind: 'P2P',
@@ -172,7 +208,8 @@ function parseTransactionNote(
       totalAmount: isNaN(total) ? fallbackAmount : total,
       pmCurrency: pmCurr,
       ...emptyFx,
-      concept: pmLegacyMatch[5]?.trim() || 'Pago Móvil P2P',
+      concept: pmLegacyMatch[6]?.trim() || 'Pago Móvil P2P',
+      rawPrefix: pmLegacyMatch[1],
     }
   }
 
@@ -186,12 +223,10 @@ function parseTransactionNote(
     pmCurrency: null,
     ...emptyFx,
     concept: rawNote.trim(),
+    rawPrefix: '',
   }
 }
 
-/**
- * Convierte fechas ISO (YYYY-MM-DD) o similares a formato día/mes/año (DD/MM/YYYY).
- */
 function formatDateDDMMYYYY(rawDate: string): string {
   if (!rawDate) return ''
   const isoMatch = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})/)
@@ -217,6 +252,16 @@ export default function Movimientos() {
   const [selectedYear, setSelectedYear] = useState<string>('all')
   const [selectedMonth, setSelectedMonth] = useState<string>('all')
   const [loading, setLoading] = useState(true)
+
+  // Modal / formulario de edición directa
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null)
+  const [editType, setEditType] = useState<'gasto' | 'ingreso'>('gasto')
+  const [editAccountId, setEditAccountId] = useState('')
+  const [editAmountInput, setEditAmountInput] = useState('')
+  const [editConcept, setEditConcept] = useState('')
+  const [editDate, setEditDate] = useState('')
+  const [editPrefix, setEditPrefix] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
 
   const loadData = async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -259,6 +304,100 @@ export default function Movimientos() {
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]))
 
+  const openEditModal = (tx: Transaction) => {
+    const acc = accountMap.get(tx.account_id)
+    const curr: Currency = acc ? normalizeCurrency(acc.currency) : 'USD'
+    const meta = parseTransactionNote(tx.note, Number(tx.amount), curr)
+
+    setEditingTx(tx)
+    setEditType(tx.type === 'ingreso' ? 'ingreso' : 'gasto')
+    setEditAccountId(tx.account_id)
+    setEditAmountInput(Number(tx.amount).toFixed(2).replace('.', ','))
+    setEditConcept(meta.concept)
+    setEditDate(tx.date?.slice(0, 10) || new Date().toISOString().split('T')[0])
+    setEditPrefix(meta.rawPrefix)
+  }
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingTx || savingEdit) return
+
+    const newAmount = Number(parseCommaNumber(editAmountInput).toFixed(2))
+    if (isNaN(newAmount) || newAmount <= 0) {
+      alert('Ingresa un monto válido mayor a 0.')
+      return
+    }
+
+    const oldAcc = accountMap.get(editingTx.account_id)
+    const newAcc = accountMap.get(editAccountId) || oldAcc
+    if (!newAcc) {
+      alert('Selecciona una cuenta válida.')
+      return
+    }
+
+    setSavingEdit(true)
+    try {
+      const nextNote = editPrefix
+        ? `${editPrefix} ${editConcept.trim()}`.trim()
+        : editConcept.trim() || null
+
+      const { error: updTxError } = await supabase
+        .from('transactions')
+        .update({
+          type: editType,
+          account_id: newAcc.id,
+          amount: newAmount,
+          note: nextNote,
+          date: editDate,
+        })
+        .eq('id', editingTx.id)
+
+      if (updTxError) {
+        alert(updTxError.message)
+        return
+      }
+
+      // Recalcular saldos: primero revertir movimiento anterior y luego aplicar el nuevo
+      const workingBalances = new Map<string, number>(
+        accounts.map((a) => [a.id, Number(a.balance)])
+      )
+
+      if (oldAcc) {
+        const oldCurrBalance = workingBalances.get(oldAcc.id) ?? Number(oldAcc.balance)
+        const reverted =
+          editingTx.type === 'gasto'
+            ? oldCurrBalance + Number(editingTx.amount)
+            : oldCurrBalance - Number(editingTx.amount)
+        workingBalances.set(oldAcc.id, Number(reverted.toFixed(2)))
+      }
+
+      const newCurrBalance = workingBalances.get(newAcc.id) ?? Number(newAcc.balance)
+      const applied =
+        editType === 'gasto'
+          ? newCurrBalance - newAmount
+          : newCurrBalance + newAmount
+      workingBalances.set(newAcc.id, Number(applied.toFixed(2)))
+
+      const affectedIds = new Set<string>()
+      if (oldAcc) affectedIds.add(oldAcc.id)
+      affectedIds.add(newAcc.id)
+
+      await Promise.all(
+        Array.from(affectedIds).map((accId) =>
+          supabase
+            .from('accounts')
+            .update({ balance: workingBalances.get(accId) ?? 0 })
+            .eq('id', accId)
+        )
+      )
+
+      setEditingTx(null)
+      await loadData()
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
   const handleDelete = async (tx: Transaction) => {
     const ok = confirm('¿Eliminar este movimiento y revertir los saldos asociados?')
     if (!ok) return
@@ -279,20 +418,20 @@ export default function Movimientos() {
 
     if (meta.isFxPurchase) {
       if (acc) {
-        const refundedSrc = Number(acc.balance) + Number(tx.amount)
+        const refundedSrc = Number((Number(acc.balance) + Number(tx.amount)).toFixed(2))
         await supabase.from('accounts').update({ balance: refundedSrc }).eq('id', acc.id)
       }
       const dstAcc = accounts.find((a) => a.name === meta.fxDstName && a.id !== tx.account_id)
       if (dstAcc) {
-        const revertedDst = Number(dstAcc.balance) - meta.fxUsdPurchased
+        const revertedDst = Number((Number(dstAcc.balance) - meta.fxUsdPurchased).toFixed(2))
         await supabase.from('accounts').update({ balance: revertedDst }).eq('id', dstAcc.id)
       }
     } else if (acc) {
       const currentBalance = Number(acc.balance)
       const revertedBalance =
         tx.type === 'gasto'
-          ? currentBalance + Number(tx.amount)
-          : currentBalance - Number(tx.amount)
+          ? Number((currentBalance + Number(tx.amount)).toFixed(2))
+          : Number((currentBalance - Number(tx.amount)).toFixed(2))
 
       await supabase
         .from('accounts')
@@ -439,6 +578,7 @@ export default function Movimientos() {
                   const isExpense = tx.type === 'gasto'
                   const meta = parseTransactionNote(tx.note, Number(tx.amount), curr)
                   const displayCurr = meta.pmCurrency || curr
+                  const fxInfo = getFxLabelAndFee(meta.fxKind)
 
                   return (
                     <div
@@ -457,7 +597,7 @@ export default function Movimientos() {
                           )}
                           {meta.isFxPurchase && (
                             <span className="text-[10px] font-medium bg-sky-400/15 text-sky-300 border border-sky-400/30 px-2 py-0.5 rounded-md">
-                              {meta.fxKind === 'INTERVENCION' ? 'Intervención' : 'Menudeo'} · {meta.fxFeePctLabel}
+                              {fxInfo.label} · {fxInfo.pct}
                             </span>
                           )}
                         </div>
@@ -490,7 +630,7 @@ export default function Movimientos() {
                             </span>
                             <span className="text-zinc-600">|</span>
                             <span className="text-amber-300">
-                              Comisión ({meta.fxFeePctLabel}): <strong>{formatMoney(meta.fxFeeBs, 'BS')}</strong>
+                              Comisión ({fxInfo.pct}): <strong>{formatMoney(meta.fxFeeBs, 'BS')}</strong>
                             </span>
                             <span className="text-zinc-600">|</span>
                             <span className="text-white">
@@ -506,7 +646,7 @@ export default function Movimientos() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`text-base font-medium ${
                             isExpense ? 'text-red-400' : 'text-emerald-400'
@@ -515,6 +655,15 @@ export default function Movimientos() {
                           {formatTxAmount(tx.amount, curr, tx.type)}
                         </span>
                         <button
+                          type="button"
+                          onClick={() => openEditModal(tx)}
+                          className="text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-2.5 py-1.5 rounded-lg"
+                          title="Editar movimiento"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDelete(tx)}
                           className="text-xs text-zinc-500 hover:text-red-400 px-2 py-1"
                           title="Eliminar movimiento"
@@ -528,6 +677,116 @@ export default function Movimientos() {
               </div>
             </section>
           ))}
+        </div>
+      )}
+
+      {/* Modal de edición directa */}
+      {editingTx && (
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
+          <form
+            onSubmit={handleSaveEdit}
+            className="bg-zinc-900 w-full max-w-lg rounded-2xl p-5 pb-28 md:pb-5 border border-zinc-800 max-h-[82dvh] overflow-y-auto overscroll-contain space-y-3"
+          >
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="text-lg font-medium">Editar movimiento</h3>
+              <button
+                type="button"
+                onClick={() => setEditingTx(null)}
+                className="text-zinc-400"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 bg-zinc-800 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setEditType('gasto')}
+                className={`py-2 rounded-lg text-xs font-medium ${
+                  editType === 'gasto' ? 'bg-zinc-950 text-red-400' : 'text-zinc-400'
+                }`}
+              >
+                - Gasto
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditType('ingreso')}
+                className={`py-2 rounded-lg text-xs font-medium ${
+                  editType === 'ingreso' ? 'bg-zinc-950 text-emerald-400' : 'text-zinc-400'
+                }`}
+              >
+                + Ingreso
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Cuenta / banco</label>
+              <select
+                value={editAccountId}
+                onChange={(e) => setEditAccountId(e.target.value)}
+                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name} ({normalizeCurrency(acc.currency)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={editAmountInput}
+                  onChange={(e) => setEditAmountInput(sanitizeDecimalInput(e.target.value))}
+                  required
+                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
+                <input
+                  type="date"
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  required
+                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Concepto o descripción</label>
+              <input
+                type="text"
+                value={editConcept}
+                onChange={(e) => setEditConcept(e.target.value)}
+                placeholder="Ej. Farmacia, café, pago..."
+                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingTx(null)}
+                className="px-4 py-3 rounded-xl bg-zinc-800 text-zinc-300 text-sm"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="flex-1 bg-white text-black rounded-xl py-3 text-sm font-medium disabled:opacity-50"
+              >
+                {savingEdit ? 'Guardando...' : 'Guardar cambios'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
