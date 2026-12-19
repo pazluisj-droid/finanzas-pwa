@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import SegmentedGlassControl from '@/components/SegmentedGlassControl'
 
 interface QuickNote {
   id: string
@@ -59,6 +60,14 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
   const [draftItems, setDraftItems] = useState<Record<string, string>>({})
   const [editingItemKey, setEditingItemKey] = useState<string | null>(null)
   const [editItemText, setEditItemText] = useState('')
+
+  const tabOptions = useMemo(
+    () => [
+      { value: 'notes' as const, label: 'Notas rápidas' },
+      { value: 'lists' as const, label: 'Listas de compras' },
+    ],
+    []
+  )
 
   const persistLocalCache = (nextNotes: QuickNote[], nextLists: ShoppingList[]) => {
     try {
@@ -362,47 +371,34 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
           </button>
         </div>
 
-        {/* Pestañas internas */}
-        <div className="grid grid-cols-2 bg-zinc-800 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => setTab('notes')}
-            className={`py-2 rounded-lg text-xs font-medium transition-colors ${
-              tab === 'notes' ? 'bg-zinc-950 text-white' : 'text-zinc-400'
-            }`}
-          >
-            Notas rápidas
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('lists')}
-            className={`py-2 rounded-lg text-xs font-medium transition-colors ${
-              tab === 'lists' ? 'bg-zinc-950 text-white' : 'text-zinc-400'
-            }`}
-          >
-            Listas de compras
-          </button>
-        </div>
+        {/* Pestañas internas deslizantes */}
+        <SegmentedGlassControl
+          ariaLabel="Sección de notas y listas"
+          options={tabOptions}
+          value={tab}
+          onChange={setTab}
+          className="grid grid-cols-2 w-full"
+        />
 
         {tab === 'notes' ? (
           <div className="space-y-4">
             <form
               onSubmit={handleAddNote}
-              className="bg-zinc-950/60 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5"
+              className="ios-glass-card rounded-2xl p-3.5 space-y-2.5"
             >
               <input
                 type="text"
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
                 placeholder="Título"
-                className="w-full bg-zinc-900 rounded-xl px-3 py-2 text-base outline-none border border-zinc-800"
+                className="w-full bg-white/[0.06] rounded-xl px-3 py-2 text-base outline-none border border-white/10"
               />
               <textarea
                 value={noteBody}
                 onChange={(e) => setNoteBody(e.target.value)}
                 placeholder="Escribe aquí tu nota rápida..."
                 rows={3}
-                className="w-full bg-zinc-900 rounded-xl px-3 py-2.5 text-base outline-none border border-zinc-800 resize-none"
+                className="w-full bg-white/[0.06] rounded-xl px-3 py-2.5 text-base outline-none border border-white/10 resize-none"
               />
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -411,7 +407,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition-colors ${
                     noteFlagged
                       ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                      : 'bg-white/[0.05] border-white/10 text-zinc-300'
                   }`}
                 >
                   <span
@@ -428,7 +424,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
 
                 <button
                   type="submit"
-                  className="bg-white text-black text-xs font-medium px-4 py-2 rounded-xl"
+                  className="bg-white/95 text-zinc-950 text-xs font-medium px-4 py-2 rounded-xl"
                 >
                   + Guardar nota
                 </button>
@@ -436,7 +432,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
             </form>
 
             {sortedNotes.length === 0 ? (
-              <p className="text-center text-xs text-zinc-500 py-6">
+              <p className="text-center text-xs text-zinc-400 py-6">
                 Sin notas rápidas todavía.
               </p>
             ) : (
@@ -446,10 +442,8 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                   return (
                     <div
                       key={note.id}
-                      className={`rounded-2xl p-3.5 border flex items-start justify-between gap-3 ${
-                        note.pinned
-                          ? 'bg-zinc-800/80 border-amber-400/35'
-                          : 'bg-zinc-950/50 border-zinc-800'
+                      className={`ios-glass-card rounded-2xl p-3.5 flex items-start justify-between gap-3 ${
+                        note.pinned ? 'border-amber-400/40' : ''
                       }`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -460,7 +454,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                           className={`mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
                             note.flagged
                               ? 'bg-amber-400 border-amber-400 text-black text-[11px] font-bold'
-                              : 'border-zinc-600 text-transparent hover:border-zinc-400'
+                              : 'border-zinc-500 text-transparent hover:border-zinc-300'
                           }`}
                         >
                           ✓
@@ -473,13 +467,13 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                               value={editNoteTitle}
                               onChange={(e) => setEditNoteTitle(e.target.value)}
                               placeholder="Título"
-                              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-base outline-none"
+                              className="w-full bg-white/[0.06] border border-white/15 rounded-lg px-2.5 py-1.5 text-base outline-none"
                             />
                             <textarea
                               value={editNoteBody}
                               onChange={(e) => setEditNoteBody(e.target.value)}
                               rows={3}
-                              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-base outline-none resize-none"
+                              className="w-full bg-white/[0.06] border border-white/15 rounded-lg px-2.5 py-1.5 text-base outline-none resize-none"
                             />
                             <div className="flex justify-end gap-2">
                               <button
@@ -492,7 +486,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                               <button
                                 type="button"
                                 onClick={() => commitNoteEdit(note)}
-                                className="text-xs bg-white text-black font-medium px-3 py-1 rounded-lg"
+                                className="text-xs bg-white/95 text-zinc-950 font-medium px-3 py-1 rounded-lg"
                               >
                                 Listo
                               </button>
@@ -514,7 +508,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                               </p>
                             )}
                             {!note.title && !note.body && (
-                              <p className="text-xs text-zinc-500 italic">Toca para escribir...</p>
+                              <p className="text-xs text-zinc-400 italic">Toca para escribir...</p>
                             )}
                           </div>
                         )}
@@ -526,8 +520,8 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                           onClick={() => toggleNotePin(note)}
                           className={`text-xs px-2 py-1 rounded-lg ${
                             note.pinned
-                              ? 'text-amber-300 bg-amber-400/10'
-                              : 'text-zinc-500 hover:text-zinc-200'
+                              ? 'text-amber-300 bg-amber-400/15'
+                              : 'text-zinc-400 hover:text-zinc-200'
                           }`}
                           title={note.pinned ? 'Desfijar' : 'Fijar arriba'}
                         >
@@ -536,7 +530,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                         <button
                           type="button"
                           onClick={() => deleteNote(note.id)}
-                          className="text-xs text-zinc-500 hover:text-red-400 px-1.5 py-1"
+                          className="text-xs text-zinc-400 hover:text-red-400 px-1.5 py-1"
                           title="Eliminar"
                         >
                           ✕
@@ -556,18 +550,18 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                 value={newListName}
                 onChange={(e) => setNewListName(e.target.value)}
                 placeholder="Nombre de la lista"
-                className="flex-1 bg-zinc-800 rounded-xl px-3.5 py-2.5 text-base outline-none"
+                className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-base outline-none"
               />
               <button
                 type="submit"
-                className="bg-white text-black text-xs font-medium px-4 py-2.5 rounded-xl shrink-0"
+                className="bg-white/95 text-zinc-950 text-xs font-medium px-4 py-2.5 rounded-xl shrink-0"
               >
                 + Crear
               </button>
             </form>
 
             {lists.length === 0 ? (
-              <p className="text-center text-xs text-zinc-500 py-6">
+              <p className="text-center text-xs text-zinc-400 py-6">
                 Crea tu primera lista de compras arriba.
               </p>
             ) : (
@@ -577,9 +571,9 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                   return (
                     <div
                       key={list.id}
-                      className="bg-zinc-950/60 border border-zinc-800 rounded-2xl overflow-hidden"
+                      className="ios-glass-card rounded-2xl overflow-hidden"
                     >
-                      <div className="flex items-center justify-between px-4 py-3 bg-zinc-900/70">
+                      <div className="flex items-center justify-between px-4 py-3 bg-white/[0.04]">
                         <button
                           type="button"
                           onClick={() => toggleExpandList(list.id)}
@@ -591,14 +585,14 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                           <span className="text-sm font-medium text-zinc-100 truncate">
                             {list.name}
                           </span>
-                          <span className="text-[11px] text-zinc-500">
+                          <span className="text-[11px] text-zinc-400">
                             ({checkedCount}/{list.items.length})
                           </span>
                         </button>
                         <button
                           type="button"
                           onClick={() => deleteList(list.id)}
-                          className="text-xs text-zinc-500 hover:text-red-400 px-2 py-1"
+                          className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1"
                           title="Eliminar lista"
                         >
                           ✕
@@ -624,19 +618,19 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                                 }
                               }}
                               placeholder="Agregar artículo..."
-                              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-base outline-none"
+                              className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2 text-base outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => handleAddListItem(list)}
-                              className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium px-3.5 py-2 rounded-xl"
+                              className="bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 text-xs font-medium px-3.5 py-2 rounded-xl"
                             >
                               Agregar
                             </button>
                           </div>
 
                           {list.items.length === 0 ? (
-                            <p className="text-xs text-zinc-500 py-1">Lista vacía.</p>
+                            <p className="text-xs text-zinc-400 py-1">Lista vacía.</p>
                           ) : (
                             <div className="space-y-1.5">
                               {list.items.map((item) => {
@@ -654,7 +648,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                                         className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
                                           item.checked
                                             ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
-                                            : 'border-zinc-600 text-transparent'
+                                            : 'border-zinc-500 text-transparent'
                                         }`}
                                       >
                                         ✓
@@ -675,7 +669,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                                               setEditingItemKey(null)
                                             }
                                           }}
-                                          className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-base outline-none"
+                                          className="flex-1 bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-base outline-none"
                                         />
                                       ) : (
                                         <span
@@ -693,7 +687,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                                     <button
                                       type="button"
                                       onClick={() => deleteListItem(list, item.id)}
-                                      className="text-xs text-zinc-600 hover:text-red-400 px-1.5"
+                                      className="text-xs text-zinc-400 hover:text-red-400 px-1.5"
                                     >
                                       ✕
                                     </button>

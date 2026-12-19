@@ -354,7 +354,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-24 right-5 bg-white text-black rounded-full w-14 h-14 text-2xl shadow-lg z-40 flex items-center justify-center"
+        aria-label="Registro rápido"
+        className="fixed bottom-24 right-5 ios-glass-surface border-white/25 text-white hover:bg-white/15 rounded-full w-14 h-14 text-2xl shadow-xl z-40 flex items-center justify-center transition-all duration-200 active:scale-95"
       >
         +
       </button>
@@ -381,20 +382,20 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const pmTotalAmount = Number((baseAmountPreview + pmFeeAmount).toFixed(2))
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
-      <div className="bg-zinc-900 w-full max-w-lg rounded-2xl p-5 pb-28 md:pb-5 border border-zinc-800 max-h-[82dvh] overflow-y-auto overscroll-contain">
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
+      <div className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 pb-28 md:pb-5 max-h-[82dvh] overflow-y-auto overscroll-contain">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-medium">Registro rápido</h3>
-          <button onClick={() => setOpen(false)} className="text-zinc-400">✕</button>
+          <button onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white">✕</button>
         </div>
 
         {/* Selector Gasto / Ingreso / Divisas */}
-        <div className="grid grid-cols-3 gap-1.5 bg-zinc-800 p-1 rounded-xl mb-4">
+        <div className="grid grid-cols-3 gap-1.5 bg-white/[0.06] border border-white/10 p-1 rounded-xl mb-4">
           <button
             type="button"
             onClick={() => setTxType('gasto')}
             className={`py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              txType === 'gasto' ? 'bg-zinc-950 text-red-400' : 'text-zinc-400'
+              txType === 'gasto' ? 'bg-white/95 text-red-600 shadow-sm' : 'text-zinc-300 hover:text-white'
             }`}
           >
             - Gasto
@@ -406,7 +407,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               setIsPagoMovil(false)
             }}
             className={`py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              txType === 'ingreso' ? 'bg-zinc-950 text-emerald-400' : 'text-zinc-400'
+              txType === 'ingreso' ? 'bg-white/95 text-emerald-700 shadow-sm' : 'text-zinc-300 hover:text-white'
             }`}
           >
             + Ingreso
@@ -418,7 +419,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               setIsPagoMovil(false)
             }}
             className={`py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              txType === 'divisas' ? 'bg-zinc-950 text-sky-400' : 'text-zinc-400'
+              txType === 'divisas' ? 'bg-white/95 text-sky-700 shadow-sm' : 'text-zinc-300 hover:text-white'
             }`}
           >
             ⇄ Divisas
@@ -434,8 +435,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 onClick={() => setFxKind('INTERVENCION')}
                 className={`p-2 rounded-xl border text-left transition-colors ${
                   fxKind === 'INTERVENCION'
-                    ? 'bg-sky-400/15 border-sky-400 text-white'
-                    : 'bg-zinc-800/70 border-zinc-700 text-zinc-400'
+                    ? 'bg-sky-400/20 border-sky-400/70 text-white'
+                    : 'bg-white/[0.04] border-white/10 text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <p className="text-[11px] font-medium leading-tight">Intervención</p>
@@ -447,8 +448,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 onClick={() => setFxKind('MENUDEO')}
                 className={`p-2 rounded-xl border text-left transition-colors ${
                   fxKind === 'MENUDEO'
-                    ? 'bg-sky-400/15 border-sky-400 text-white'
-                    : 'bg-zinc-800/70 border-zinc-700 text-zinc-400'
+                    ? 'bg-sky-400/20 border-sky-400/70 text-white'
+                    : 'bg-white/[0.04] border-white/10 text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <p className="text-[11px] font-medium leading-tight">Menudeo</p>
@@ -460,8 +461,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 onClick={() => setFxKind('MESA_CAMBIO')}
                 className={`p-2 rounded-xl border text-left transition-colors ${
                   fxKind === 'MESA_CAMBIO'
-                    ? 'bg-sky-400/15 border-sky-400 text-white'
-                    : 'bg-zinc-800/70 border-zinc-700 text-zinc-400'
+                    ? 'bg-sky-400/20 border-sky-400/70 text-white'
+                    : 'bg-white/[0.04] border-white/10 text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <p className="text-[11px] font-medium leading-tight">Mesa cambio</p>
@@ -479,7 +480,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                   inputMode="decimal"
                   value={fxUsdInput}
                   onChange={(e) => setFxUsdInput(formatThousandsWithComma(e.target.value))}
-                  className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none"
                 />
               </div>
 
@@ -492,7 +493,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                   inputMode="decimal"
                   value={fxRateInput}
                   onChange={(e) => setFxRateInput(formatThousandsWithComma(e.target.value))}
-                  className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none"
                 />
               </div>
             </div>
@@ -505,7 +506,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 <select
                   value={sourceAccountId}
                   onChange={(e) => setSourceAccountId(e.target.value)}
-                  className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none"
                 >
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
@@ -522,7 +523,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 <select
                   value={destAccountId}
                   onChange={(e) => setDestAccountId(e.target.value)}
-                  className="w-full bg-zinc-800 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none"
                 >
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
@@ -538,10 +539,10 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Nota opcional (ej. Compra mesa de cambio)"
-              className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
 
-            <div className="bg-zinc-950/70 border border-zinc-800 rounded-xl p-3 text-xs space-y-1.5">
+            <div className="ios-glass-card rounded-xl p-3 text-xs space-y-1.5">
               <div className="flex justify-between text-zinc-400">
                 <span>Monto base en BS:</span>
                 <span className="text-zinc-200">{formatMoney(fxBaseBs, 'BS')}</span>
@@ -550,7 +551,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 <span>Comisión {fxMeta.pctLabel}:</span>
                 <span className="text-amber-300">+{formatMoney(fxFeeBs, 'BS')}</span>
               </div>
-              <div className="flex justify-between pt-1.5 border-t border-zinc-800 font-medium">
+              <div className="flex justify-between pt-1.5 border-t border-white/10 font-medium">
                 <span className="text-zinc-200">Total a debitar en BS:</span>
                 <span className="text-red-400">{formatMoney(fxTotalBs, 'BS')}</span>
               </div>
@@ -564,7 +565,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               type="button"
               onClick={saveFxPurchase}
               disabled={saving}
-              className="w-full bg-white text-black rounded-xl py-3 font-medium disabled:opacity-50"
+              className="w-full bg-white/95 text-zinc-950 rounded-xl py-3 font-medium disabled:opacity-50"
             >
               {saving ? 'Registrando compra...' : 'Registrar compra de divisas'}
             </button>
@@ -573,7 +574,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
           <div className="space-y-3">
             {/* Toggle Pago Móvil + selector P2P (0,3%) / P2C (1,5%) solo en gastos */}
             {txType === 'gasto' && (
-              <div className="bg-zinc-800/70 border border-zinc-700/60 rounded-xl px-3.5 py-2.5 space-y-2.5">
+              <div className="bg-white/[0.05] border border-white/10 rounded-xl px-3.5 py-2.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-medium text-zinc-200">Pago Móvil</p>
@@ -586,8 +587,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                     onClick={() => setIsPagoMovil(!isPagoMovil)}
                     className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
                       isPagoMovil
-                        ? 'bg-amber-400 text-black'
-                        : 'bg-zinc-900 text-zinc-400 border border-zinc-700'
+                        ? 'bg-amber-400 text-zinc-950'
+                        : 'bg-white/[0.06] text-zinc-300 border border-white/10'
                     }`}
                   >
                     {isPagoMovil ? 'Activado' : 'Activar'}
@@ -601,8 +602,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                       onClick={() => setPmKind('P2P')}
                       className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
                         pmKind === 'P2P'
-                          ? 'bg-white text-black'
-                          : 'bg-zinc-900 text-zinc-300 border border-zinc-700'
+                          ? 'bg-white/95 text-zinc-950'
+                          : 'bg-white/[0.05] text-zinc-300 border border-white/10'
                       }`}
                     >
                       P2P (0,3%)
@@ -612,8 +613,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                       onClick={() => setPmKind('P2C')}
                       className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
                         pmKind === 'P2C'
-                          ? 'bg-white text-black'
-                          : 'bg-zinc-900 text-zinc-300 border border-zinc-700'
+                          ? 'bg-white/95 text-zinc-950'
+                          : 'bg-white/[0.05] text-zinc-300 border border-white/10'
                       }`}
                     >
                       P2C (1,5%)
@@ -631,7 +632,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               <select
                 value={activeAccount?.id || ''}
                 onChange={(e) => setSelectedAccountId(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
               >
                 {accounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -652,7 +653,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 placeholder="0,00"
                 value={amountInput}
                 onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
-                className="w-full bg-zinc-800 rounded-xl px-4 py-3 text-lg outline-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-3 text-lg outline-none"
                 style={{ fontSize: '18px' }}
               />
             </div>
@@ -667,7 +668,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Ej: Farmacia, café, pago de servicio..."
                 inputMode="text"
-                className="w-full bg-zinc-800 rounded-xl px-4 py-3 text-sm min-h-[76px] outline-none resize-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-4 py-3 text-sm min-h-[76px] outline-none resize-none"
               />
             </div>
 
@@ -675,7 +676,9 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               <button
                 type="button"
                 onClick={startVoice}
-                className={`px-4 py-3 rounded-xl ${listening ? 'bg-red-600' : 'bg-zinc-800'}`}
+                className={`px-4 py-3 rounded-xl border border-white/10 ${
+                  listening ? 'bg-red-600 text-white' : 'bg-white/[0.06] text-zinc-200 hover:bg-white/10'
+                }`}
               >
                 {listening ? 'Escuchando...' : '🎙️ Voz'}
               </button>
@@ -683,7 +686,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 type="button"
                 onClick={save}
                 disabled={saving}
-                className="flex-1 bg-white text-black rounded-xl py-3 font-medium disabled:opacity-50"
+                className="flex-1 bg-white/95 text-zinc-950 rounded-xl py-3 font-medium disabled:opacity-50"
               >
                 {saving ? 'Guardando...' : 'Guardar'}
               </button>

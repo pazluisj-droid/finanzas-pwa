@@ -3,31 +3,41 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-const tabs = [
-  { href: '/', label: 'Inicio', icon: '🏠' },
-  { href: '/movimientos', label: 'Movimientos', icon: '📊' },
-  { href: '/planificados', label: 'Planificados', icon: '📅' },
-  { href: '/cuentas', label: 'Cuentas', icon: '💳' },
+const NAV_ITEMS = [
+  { href: '/', label: 'Inicio' },
+  { href: '/movimientos', label: 'Movimientos' },
+  { href: '/planificados', label: 'Planificados' },
+  { href: '/cuentas', label: 'Cuentas' },
 ]
 
 export default function BottomNav() {
   const pathname = usePathname()
 
+  if (pathname === '/login') return null
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-zinc-950 border-t border-zinc-800 pb-safe z-50">
-      <div className="flex justify-around items-center h-16 max-w-4xl mx-auto">
-        {tabs.map((tab) => {
-          const active = pathname === tab.href
+    <nav
+      aria-label="Navegación principal"
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-md"
+    >
+      <div className="ios-glass-modal rounded-2xl p-1.5 grid grid-cols-4 gap-1">
+        {NAV_ITEMS.map((item) => {
+          const active =
+            item.href === '/'
+              ? pathname === '/'
+              : pathname.startsWith(item.href)
+
           return (
             <Link
-              key={tab.href}
-              href={tab.href}
-              className={`flex flex-col items-center justify-center flex-1 text-xs transition-colors ${
-                active ? 'text-white' : 'text-zinc-500'
+              key={item.href}
+              href={item.href}
+              className={`text-center py-2 px-2 rounded-xl text-xs font-medium transition-all duration-200 ${
+                active
+                  ? 'bg-white/90 text-zinc-950 shadow-sm'
+                  : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
-              <span className="text-xl mb-0.5">{tab.icon}</span>
-              {tab.label}
+              {item.label}
             </Link>
           )
         })}

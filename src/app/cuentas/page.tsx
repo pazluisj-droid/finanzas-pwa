@@ -23,7 +23,6 @@ const ACCOUNT_ROLES = [
 type AccountRole = (typeof ACCOUNT_ROLES)[number]
 
 function sanitizeDecimalInput(raw: string): string {
-  // Permite dígitos, coma y punto; convierte punto a coma para edición uniforme
   const normalized = raw.replace(/\s+/g, '').replace(/\./g, ',')
   let result = ''
   let seenSeparator = false
@@ -37,7 +36,6 @@ function sanitizeDecimalInput(raw: string): string {
     }
   }
 
-  // Limita a máximo 2 decimales si ya se escribió la coma
   const parts = result.split(',')
   if (parts.length === 2) {
     return `${parts[0]},${parts[1].slice(0, 2)}`
@@ -301,7 +299,7 @@ export default function Cuentas() {
     return map
   }, [accounts])
 
-  if (loading) return <div className="p-6 text-zinc-400">Cargando cuentas...</div>
+  if (loading) return <div className="ios-ambient-bg min-h-dvh p-6 text-zinc-400">Cargando cuentas...</div>
 
   const selectedOriginAcc = accounts.find((a) => a.id === fromAccId)
   const selectedDestAcc = accounts.find((a) => a.id === toAccId)
@@ -319,7 +317,7 @@ export default function Cuentas() {
       : 0
 
   return (
-    <div className="p-4 md:p-6 pb-28">
+    <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-light">Cuentas</h1>
@@ -332,7 +330,7 @@ export default function Cuentas() {
           <button
             type="button"
             onClick={() => setShowTransfer(!showTransfer)}
-            className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium px-4 py-2.5 rounded-xl self-start sm:self-auto"
+            className="ios-glass-surface hover:bg-white/10 text-zinc-100 text-xs font-medium px-4 py-2.5 rounded-xl self-start sm:self-auto transition-colors"
           >
             {showTransfer ? 'Cerrar transferencia' : '⇄ Transferir entre cuentas'}
           </button>
@@ -345,7 +343,7 @@ export default function Cuentas() {
           {ALL_CURRENCIES.map((curr) => (
             <div
               key={curr}
-              className="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl px-3.5 py-3"
+              className="ios-glass-card rounded-2xl px-3.5 py-3"
             >
               <p className="text-[11px] text-zinc-400">Total {curr}</p>
               <p className="text-sm md:text-base font-medium text-zinc-100 mt-0.5">
@@ -360,7 +358,7 @@ export default function Cuentas() {
       {showTransfer && accounts.length >= 2 && (
         <form
           onSubmit={handleTransfer}
-          className="bg-zinc-900 rounded-2xl p-4 mb-6 border border-sky-500/30 space-y-3"
+          className="ios-glass-surface rounded-2xl p-4 mb-6 border-sky-400/35 space-y-3"
         >
           <p className="text-xs text-sky-300 font-medium uppercase tracking-wider">
             Transferencia entre cuentas propias
@@ -372,7 +370,7 @@ export default function Cuentas() {
               <select
                 value={fromAccId}
                 onChange={(e) => setFromAccId(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
               >
                 {accounts.map((acc) => {
                   const meta = parseAccountMeta(acc.name)
@@ -390,7 +388,7 @@ export default function Cuentas() {
               <select
                 value={toAccId}
                 onChange={(e) => setToAccId(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
               >
                 {accounts.map((acc) => {
                   const meta = parseAccountMeta(acc.name)
@@ -414,7 +412,7 @@ export default function Cuentas() {
                 value={transferAmountInput}
                 onChange={(e) => setTransferAmountInput(sanitizeDecimalInput(e.target.value))}
                 required
-                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
           </div>
@@ -436,7 +434,7 @@ export default function Cuentas() {
             <button
               type="submit"
               disabled={transferring}
-              className="w-full sm:w-auto bg-white text-black rounded-xl px-5 py-2.5 text-sm font-medium disabled:opacity-50"
+              className="w-full sm:w-auto bg-white/95 text-zinc-950 rounded-xl px-5 py-2.5 text-sm font-medium disabled:opacity-50"
             >
               {transferring ? 'Transfiriendo...' : 'Confirmar transferencia'}
             </button>
@@ -447,7 +445,7 @@ export default function Cuentas() {
       {/* Formulario para agregar cuenta */}
       <form
         onSubmit={handleAdd}
-        className="bg-zinc-900 rounded-2xl p-4 mb-6 border border-zinc-800 space-y-3"
+        className="ios-glass-surface rounded-2xl p-4 mb-6 space-y-3"
       >
         <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
           Nueva cuenta
@@ -459,7 +457,7 @@ export default function Cuentas() {
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as AccountRole)}
-              className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             >
               {ACCOUNT_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -477,7 +475,7 @@ export default function Cuentas() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
 
@@ -486,7 +484,7 @@ export default function Cuentas() {
             <select
               value={currency}
               onChange={(e) => setCurrency(e.target.value as Currency)}
-              className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             >
               {ALL_CURRENCIES.map((curr) => (
                 <option key={curr} value={curr}>
@@ -504,7 +502,7 @@ export default function Cuentas() {
               placeholder="0,00"
               value={balanceInput}
               onChange={(e) => setBalanceInput(sanitizeDecimalInput(e.target.value))}
-              className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
         </div>
@@ -512,7 +510,7 @@ export default function Cuentas() {
         <button
           type="submit"
           disabled={saving || !name.trim()}
-          className="w-full md:w-auto bg-white text-black rounded-xl px-6 py-2.5 text-sm font-medium disabled:opacity-50"
+          className="w-full md:w-auto bg-white/95 text-zinc-950 rounded-xl px-6 py-2.5 text-sm font-medium disabled:opacity-50"
         >
           {saving ? 'Guardando...' : '+ Agregar cuenta'}
         </button>
@@ -520,7 +518,7 @@ export default function Cuentas() {
 
       {/* Lista de cuentas */}
       {accounts.length === 0 ? (
-        <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-8 text-center text-zinc-400 text-sm">
+        <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
           Aún no tienes cuentas creadas. Agrega la primera arriba para ver tu patrimonio en Inicio.
         </div>
       ) : (
@@ -532,16 +530,16 @@ export default function Cuentas() {
             return (
               <div
                 key={acc.id}
-                className="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 flex items-center justify-between gap-3"
+                className="ios-glass-card rounded-2xl p-4 flex items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-base">{meta.displayName}</span>
-                      <span className="text-[11px] bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-md">
+                      <span className="text-[11px] bg-white/[0.08] border border-white/10 text-zinc-200 px-2 py-0.5 rounded-md">
                         {normCurr}
                       </span>
-                      <span className="text-[11px] bg-zinc-800/60 text-zinc-400 px-2 py-0.5 rounded-md">
+                      <span className="text-[11px] bg-white/[0.04] border border-white/10 text-zinc-400 px-2 py-0.5 rounded-md">
                         {meta.role}
                       </span>
                     </div>
@@ -556,12 +554,12 @@ export default function Cuentas() {
                             setEditBalanceInput(sanitizeDecimalInput(e.target.value))
                           }
                           autoFocus
-                          className="bg-zinc-800 rounded-lg px-3 py-1.5 text-sm w-36 outline-none"
+                          className="bg-white/[0.08] border border-white/15 rounded-lg px-3 py-1.5 text-sm w-36 outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => handleUpdateBalance(acc.id)}
-                          className="text-xs bg-white text-black px-3 py-1.5 rounded-lg font-medium"
+                          className="text-xs bg-white/95 text-zinc-950 px-3 py-1.5 rounded-lg font-medium"
                         >
                           Guardar
                         </button>
@@ -591,14 +589,14 @@ export default function Cuentas() {
                           Number(acc.balance).toFixed(2).replace('.', ',')
                         )
                       }}
-                      className="text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-2 rounded-xl"
+                      className="text-xs bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 px-3 py-2 rounded-xl transition-colors"
                     >
                       Ajustar saldo
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(acc)}
-                      className="text-xs text-zinc-500 hover:text-red-400 px-2 py-2"
+                      className="text-xs text-zinc-400 hover:text-red-400 px-2 py-2"
                       title="Eliminar cuenta"
                     >
                       ✕

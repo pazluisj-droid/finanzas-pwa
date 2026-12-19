@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import QuickAdd from '@/components/QuickAdd'
+import SegmentedGlassControl from '@/components/SegmentedGlassControl'
 import { formatMoney, normalizeCurrency, parseCommaNumber } from '@/lib/rates'
 import type { Account, Currency, Transaction } from '@/types'
 
@@ -263,6 +264,23 @@ export default function Movimientos() {
   const [editPrefix, setEditPrefix] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
 
+  const filterOptions = useMemo(
+    () => [
+      { value: 'todos' as const, label: 'Todos' },
+      { value: 'gasto' as const, label: 'Gastos' },
+      { value: 'ingreso' as const, label: 'Ingresos' },
+    ],
+    []
+  )
+
+  const editTypeOptions = useMemo(
+    () => [
+      { value: 'gasto' as const, label: '- Gasto' },
+      { value: 'ingreso' as const, label: '+ Ingreso' },
+    ],
+    []
+  )
+
   const loadData = async () => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
@@ -357,7 +375,6 @@ export default function Movimientos() {
         return
       }
 
-      // Recalcular saldos: primero revertir movimiento anterior y luego aplicar el nuevo
       const workingBalances = new Map<string, number>(
         accounts.map((a) => [a.id, Number(a.balance)])
       )
@@ -482,10 +499,10 @@ export default function Movimientos() {
     return groups
   }, [filtered])
 
-  if (loading) return <div className="p-6 text-zinc-400">Cargando movimientos...</div>
+  if (loading) return <div className="ios-ambient-bg min-h-dvh p-6 text-zinc-400">Cargando movimientos...</div>
 
   return (
-    <div className="p-4 md:p-6 pb-28">
+    <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="mb-6">
         <h1 className="text-2xl font-light">Movimientos</h1>
         <p className="text-sm text-zinc-400 mt-1">Historial de gastos e ingresos</p>
@@ -494,28 +511,20 @@ export default function Movimientos() {
       {/* Filtros por tipo, mes, año y banco/cuenta */}
       <div className="space-y-3 mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-2">
-            {(['todos', 'gasto', 'ingreso'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setFilter(tab)}
-                className={`px-4 py-2 rounded-xl text-xs font-medium capitalize transition-colors ${
-                  filter === tab
-                    ? 'bg-white text-black'
-                    : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
-                }`}
-              >
-                {tab === 'todos' ? 'Todos' : tab === 'gasto' ? 'Gastos' : 'Ingresos'}
-              </button>
-            ))}
-          </div>
+          <SegmentedGlassControl
+            ariaLabel="Filtrar movimientos por tipo"
+            options={filterOptions}
+            value={filter}
+            onChange={setFilter}
+            className="grid grid-cols-3"
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filtrar por mes"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
+              className="ios-glass-surface rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
             >
               <option value="all">Todos los meses</option>
               {MONTH_OPTIONS.map((m) => (
@@ -529,7 +538,7 @@ export default function Movimientos() {
               aria-label="Filtrar por año"
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
+              className="ios-glass-surface rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
             >
               <option value="all">Todos los años</option>
               {availableYears.map((yr) => (
@@ -543,7 +552,7 @@ export default function Movimientos() {
               aria-label="Filtrar por banco o cuenta"
               value={selectedAccountId}
               onChange={(e) => setSelectedAccountId(e.target.value)}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
+              className="ios-glass-surface rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
             >
               <option value="all">Todos los bancos</option>
               {accounts.map((acc) => (
@@ -557,16 +566,16 @@ export default function Movimientos() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-8 text-center text-zinc-400 text-sm">
+        <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
           No hay movimientos que coincidan con este filtro. Usa el botón <strong>+</strong> para registrar uno.
         </div>
       ) : (
         <div className="space-y-6">
           {groupedByMonth.map((group) => (
             <section key={group.key} className="space-y-3">
-              <div className="flex items-center justify-between border-b border-zinc-800/80 pb-2">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
                 <h2 className="text-sm font-medium text-zinc-200">{group.title}</h2>
-                <span className="text-xs text-zinc-500">
+                <span className="text-xs text-zinc-400">
                   {group.items.length} {group.items.length === 1 ? 'movimiento' : 'movimientos'}
                 </span>
               </div>
@@ -583,7 +592,7 @@ export default function Movimientos() {
                   return (
                     <div
                       key={tx.id}
-                      className="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 flex items-start sm:items-center justify-between gap-3"
+                      className="ios-glass-card rounded-2xl p-4 flex items-start sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -607,12 +616,12 @@ export default function Movimientos() {
                             <span>
                               Monto: <strong>{formatMoney(meta.baseAmount, displayCurr)}</strong>
                             </span>
-                            <span className="text-zinc-600">|</span>
+                            <span className="text-zinc-500">|</span>
                             <span className="text-amber-300">
                               Comisión ({meta.feePctLabel}):{' '}
                               <strong>{formatMoney(meta.feeAmount, displayCurr)}</strong>
                             </span>
-                            <span className="text-zinc-600">|</span>
+                            <span className="text-zinc-500">|</span>
                             <span className="text-white">
                               Total: <strong>{formatMoney(meta.totalAmount, displayCurr)}</strong>
                             </span>
@@ -624,15 +633,15 @@ export default function Movimientos() {
                             <span>
                               Acreditado: <strong className="text-emerald-400">+{formatMoney(meta.fxUsdPurchased, meta.fxDstCurrency)}</strong> → {meta.fxDstName}
                             </span>
-                            <span className="text-zinc-600">|</span>
+                            <span className="text-zinc-500">|</span>
                             <span>
                               Base BS: <strong>{formatMoney(meta.fxBaseBs, 'BS')}</strong>
                             </span>
-                            <span className="text-zinc-600">|</span>
+                            <span className="text-zinc-500">|</span>
                             <span className="text-amber-300">
                               Comisión ({fxInfo.pct}): <strong>{formatMoney(meta.fxFeeBs, 'BS')}</strong>
                             </span>
-                            <span className="text-zinc-600">|</span>
+                            <span className="text-zinc-500">|</span>
                             <span className="text-white">
                               Total debitado: <strong>{formatMoney(meta.fxTotalBs, 'BS')}</strong>
                             </span>
@@ -657,7 +666,7 @@ export default function Movimientos() {
                         <button
                           type="button"
                           onClick={() => openEditModal(tx)}
-                          className="text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-2.5 py-1.5 rounded-lg"
+                          className="text-xs bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 px-2.5 py-1.5 rounded-lg transition-colors"
                           title="Editar movimiento"
                         >
                           Editar
@@ -665,7 +674,7 @@ export default function Movimientos() {
                         <button
                           type="button"
                           onClick={() => handleDelete(tx)}
-                          className="text-xs text-zinc-500 hover:text-red-400 px-2 py-1"
+                          className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1"
                           title="Eliminar movimiento"
                         >
                           ✕
@@ -685,46 +694,33 @@ export default function Movimientos() {
         <div className="fixed inset-0 bg-black/70 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
           <form
             onSubmit={handleSaveEdit}
-            className="bg-zinc-900 w-full max-w-lg rounded-2xl p-5 pb-28 md:pb-5 border border-zinc-800 max-h-[82dvh] overflow-y-auto overscroll-contain space-y-3"
+            className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 pb-28 md:pb-5 max-h-[82dvh] overflow-y-auto overscroll-contain space-y-3"
           >
             <div className="flex items-center justify-between mb-1">
               <h3 className="text-lg font-medium">Editar movimiento</h3>
               <button
                 type="button"
                 onClick={() => setEditingTx(null)}
-                className="text-zinc-400"
+                className="text-zinc-400 hover:text-white"
               >
                 ✕
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 bg-zinc-800 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setEditType('gasto')}
-                className={`py-2 rounded-lg text-xs font-medium ${
-                  editType === 'gasto' ? 'bg-zinc-950 text-red-400' : 'text-zinc-400'
-                }`}
-              >
-                - Gasto
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditType('ingreso')}
-                className={`py-2 rounded-lg text-xs font-medium ${
-                  editType === 'ingreso' ? 'bg-zinc-950 text-emerald-400' : 'text-zinc-400'
-                }`}
-              >
-                + Ingreso
-              </button>
-            </div>
+            <SegmentedGlassControl
+              ariaLabel="Tipo de movimiento"
+              options={editTypeOptions}
+              value={editType}
+              onChange={setEditType}
+              className="grid grid-cols-2 w-full"
+            />
 
             <div>
               <label className="block text-[11px] text-zinc-400 mb-1">Cuenta / banco</label>
               <select
                 value={editAccountId}
                 onChange={(e) => setEditAccountId(e.target.value)}
-                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
               >
                 {accounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -743,7 +739,7 @@ export default function Movimientos() {
                   value={editAmountInput}
                   onChange={(e) => setEditAmountInput(sanitizeDecimalInput(e.target.value))}
                   required
-                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
 
@@ -754,7 +750,7 @@ export default function Movimientos() {
                   value={editDate}
                   onChange={(e) => setEditDate(e.target.value)}
                   required
-                  className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
             </div>
@@ -766,7 +762,7 @@ export default function Movimientos() {
                 value={editConcept}
                 onChange={(e) => setEditConcept(e.target.value)}
                 placeholder="Ej. Farmacia, café, pago..."
-                className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
 
@@ -774,14 +770,14 @@ export default function Movimientos() {
               <button
                 type="button"
                 onClick={() => setEditingTx(null)}
-                className="px-4 py-3 rounded-xl bg-zinc-800 text-zinc-300 text-sm"
+                className="px-4 py-3 rounded-xl bg-white/[0.06] text-zinc-300 text-sm"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
-                className="flex-1 bg-white text-black rounded-xl py-3 text-sm font-medium disabled:opacity-50"
+                className="flex-1 bg-white/95 text-zinc-950 rounded-xl py-3 text-sm font-medium disabled:opacity-50"
               >
                 {savingEdit ? 'Guardando...' : 'Guardar cambios'}
               </button>
