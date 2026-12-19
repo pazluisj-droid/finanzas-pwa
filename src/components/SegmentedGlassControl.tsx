@@ -27,10 +27,18 @@ export default function SegmentedGlassControl<T extends string>({
 }: Props<T>) {
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const [thumb, setThumb] = useState<{ left: number; width: number; ready: boolean }>({
+  const hasMeasuredOnce = useRef(false)
+
+  const [thumb, setThumb] = useState<{
+    left: number
+    width: number
+    ready: boolean
+    animate: boolean
+  }>({
     left: 0,
     width: 0,
     ready: false,
+    animate: false,
   })
 
   const measure = useCallback(() => {
@@ -38,9 +46,17 @@ export default function SegmentedGlassControl<T extends string>({
     const activeBtn = buttonRefs.current[value]
     if (!container || !activeBtn) return
 
-    const left = activeBtn.offsetLeft - container.clientLeft
-    const width = activeBtn.offsetWidth
-    setThumb({ left, width, ready: true })
+    const containerRect = container.getBoundingClientRect()
+    const btnRect = activeBtn.getBoundingClientRect()
+
+    const left = btnRect.left - containerRect.left + container.scrollLeft - container.clientLeft
+    const width = btnRect.width
+
+    setThumb((prev) => {
+      const shouldAnimate = hasMeasuredOnce.current && prev.ready
+      hasMeasuredOnce.current = true
+      return { left, width, ready: true, animate: shouldAnimate }
+    })
   }, [value])
 
   useIsomorphicLayoutEffect(() => {
@@ -48,21 +64,51 @@ export default function SegmentedGlassControl<T extends string>({
   }, [measure, options.length])
 
   useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    const ro = new ResizeObserver(() => measure())
+    ro.observe(container)
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   }, [measure])
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (options.length === 0) return
+    const currentIndex = options.findIndex((o) => o.value === value)
+    if (currentIndex === -1) return
+
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      const next = options[(currentIndex + 1) % options.length]
+      onChange(next.value)
+      buttonRefs.current[next.value]?.focus()
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      const prev = options[(currentIndex - 1 + options.length) % options.length]
+      onChange(prev.value)
+      buttonRefs.current[prev.value]?.focus()
+    }
+  }
 
   return (
     <div
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
-      className={`relative inline-flex items-center ios-glass-surface p-1 rounded-xl overflow-x-auto ${className}`}
+      onKeyDown={handleKeyDown}
+      className={`relative inline-flex items-center ios-glass-surface p-1 rounded-xl overflow-x-auto no-scrollbar ${className}`}
     >
       {thumb.ready && (
         <span
           aria-hidden="true"
-          className="ios-pill-thumb pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-white/90 shadow-sm"
+          className={`pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-white/90 shadow-sm ${
+            thumb.animate ? 'ios-pill-thumb' : ''
+          }`}
           style={{
             width: `${thumb.width}px`,
             transform: `translate3d(${thumb.left}px, 0, 0)`,
@@ -81,6 +127,7 @@ export default function SegmentedGlassControl<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => onChange(opt.value)}
             className={`relative z-10 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors duration-200 shrink-0 ${
               active ? 'text-zinc-950' : 'text-zinc-300 hover:text-white'

@@ -169,6 +169,15 @@ export default function Home() {
     loadRates()
   }, [])
 
+  useEffect(() => {
+    if (!notesOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [notesOpen])
+
   const persistNotes = (next: QuickNoteItem[]) => {
     setQuickNotes(next)
     localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(next))
@@ -304,7 +313,8 @@ export default function Home() {
 
   const notesModalNode = notesOpen ? (
     <div
-      className="fixed inset-0 z-[1000] isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      style={{ position: 'fixed', inset: 0, zIndex: 2147483640 }}
+      className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
       onClick={() => setNotesOpen(false)}
     >
       <div

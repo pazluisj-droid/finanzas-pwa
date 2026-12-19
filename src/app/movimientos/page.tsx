@@ -313,6 +313,15 @@ export default function Movimientos() {
     loadData()
   }, [])
 
+  useEffect(() => {
+    if (!editingTx) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [editingTx])
+
   const availableYears = useMemo(() => {
     const years = new Set<string>()
     for (const tx of transactions) {
@@ -505,7 +514,8 @@ export default function Movimientos() {
 
   const editModalNode = editingTx ? (
     <div
-      className="fixed inset-0 z-[1000] isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      style={{ position: 'fixed', inset: 0, zIndex: 2147483640 }}
+      className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
       onClick={() => setEditingTx(null)}
     >
       <form

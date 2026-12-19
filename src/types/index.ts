@@ -2,6 +2,8 @@ export type Currency = 'BS' | 'USD' | 'USDT' | 'EUR' | 'COP'
 
 export type LegacyOrCurrentCurrency = Currency | 'Bs' | 'VES'
 
+export type DebtDirection = 'ME_DEBEN' | 'YO_DEBO'
+
 export interface ExchangeRates {
   /** Cuántos BS equivale 1 USD (tasa oficial BCV) */
   usdToBs: number
@@ -19,6 +21,7 @@ export interface Account {
   name: string
   currency: LegacyOrCurrentCurrency
   balance: number
+  created_at?: string
 }
 
 export interface Transaction {
@@ -29,6 +32,7 @@ export interface Transaction {
   amount: number
   note: string | null
   date: string
+  created_at?: string
 }
 
 export interface PlannedExpense {
@@ -41,4 +45,15 @@ export interface PlannedExpense {
   currency: LegacyOrCurrentCurrency
   due_date: string | null
   is_paid: boolean
+  created_at?: string
+}
+
+export interface DebtItem {
+  id: string
+  direction: DebtDirection
+  party: string
+  concept: string
+  amount: number
+  currency: Currency
+  settled: boolean
 }

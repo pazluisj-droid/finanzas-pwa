@@ -128,11 +128,15 @@ export default function Cuentas() {
 
     if (!error && data) {
       setAccounts(data)
-      if (data.length >= 1 && !fromAccId) {
-        setFromAccId(data[0].id)
+      if (data.length >= 1) {
+        setFromAccId((prev) => (data.some((a) => a.id === prev) ? prev : data[0].id))
       }
-      if (data.length >= 2 && !toAccId) {
-        setToAccId(data[1].id)
+      if (data.length >= 2) {
+        setToAccId((prev) => {
+          if (prev && data.some((a) => a.id === prev)) return prev
+          const alt = data.find((a) => a.id !== data[0].id)
+          return alt ? alt.id : data[0].id
+        })
       }
     }
     setLoading(false)
@@ -143,6 +147,15 @@ export default function Cuentas() {
     loadRatesFromStorage()
     loadAccounts()
   }, [])
+
+  useEffect(() => {
+    if (!showTransfer) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [showTransfer])
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -322,13 +335,14 @@ export default function Cuentas() {
   const transferModalNode =
     showTransfer && accounts.length >= 2 ? (
       <div
-        className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+        style={{ position: 'fixed', inset: 0, zIndex: 2147483640 }}
+        className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
         onClick={() => setShowTransfer(false)}
       >
         <form
           onSubmit={handleTransfer}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-lg rounded-3xl p-5 bg-[#12141b]/95 border border-sky-400/35 shadow-2xl space-y-3.5 text-white"
+          className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain border-sky-400/35 space-y-3.5 text-white"
         >
           <div className="flex items-center justify-between">
             <p className="text-xs text-sky-300 font-medium uppercase tracking-wider">
@@ -481,7 +495,7 @@ export default function Cuentas() {
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as AccountRole)}
-              className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              className="w-full bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             >
               {ACCOUNT_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -508,7 +522,7 @@ export default function Cuentas() {
             <select
               value={currency}
               onChange={(e) => setCurrency(e.target.value as Currency)}
-              className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              className="w-full bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             >
               {ALL_CURRENCIES.map((curr) => (
                 <option key={curr} value={curr}>

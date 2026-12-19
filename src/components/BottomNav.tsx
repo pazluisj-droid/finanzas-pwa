@@ -42,21 +42,38 @@ export default function BottomNav() {
     updatePill()
     const raf = requestAnimationFrame(updatePill)
     window.addEventListener('resize', updatePill)
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' && navRef.current
+        ? new ResizeObserver(updatePill)
+        : null
+    if (observer && navRef.current) observer.observe(navRef.current)
+
     return () => {
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', updatePill)
+      observer?.disconnect()
     }
   }, [activeIndex, pathname])
 
   return (
     <nav
       aria-label="Navegación principal"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
-      className="fixed bottom-3 inset-x-0 mx-auto w-[calc(100%-1.5rem)] max-w-lg z-[950] pointer-events-none"
+      style={{
+        position: 'fixed',
+        left: 0,
+        right: 0,
+        bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
+        zIndex: 950,
+        transform: 'translate3d(0, 0, 0)',
+        pointerEvents: 'none',
+      }}
+      className="mx-auto w-[calc(100%-1.5rem)] max-w-lg"
     >
       <div
         ref={navRef}
-        className="pointer-events-auto relative grid grid-cols-4 items-center rounded-2xl p-1.5 bg-[#12151e]/85 backdrop-blur-2xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.55)]"
+        style={{ pointerEvents: 'auto' }}
+        className="relative grid grid-cols-4 items-center rounded-2xl p-1.5 bg-[#12151e]/88 backdrop-blur-2xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.55)]"
       >
         <div
           aria-hidden="true"

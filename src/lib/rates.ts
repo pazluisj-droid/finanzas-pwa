@@ -12,19 +12,18 @@ export const ALL_CURRENCIES: Currency[] = ['USD', 'USDT', 'BS', 'EUR', 'COP']
 
 export function normalizeCurrency(curr?: string | null): Currency {
   if (!curr) return 'USD'
-  if (
-    curr === 'VES' ||
-    curr === 'ves' ||
-    curr === 'Bs' ||
-    curr === 'BS' ||
-    curr === 'bs'
-  ) {
-    return 'BS'
-  }
-  if (curr === 'EUR' || curr === 'eur') return 'EUR'
-  if (curr === 'COP' || curr === 'cop') return 'COP'
-  if (curr === 'USDT' || curr === 'usdt') return 'USDT'
+  const cleaned = curr.trim().toUpperCase()
+
+  if (cleaned === 'VES' || cleaned === 'BS' || cleaned === 'BSS') return 'BS'
+  if (cleaned === 'EUR' || cleaned === '€') return 'EUR'
+  if (cleaned === 'COP') return 'COP'
+  if (cleaned === 'USDT') return 'USDT'
   return 'USD'
+}
+
+function positiveRate(value: unknown, fallback: number): number {
+  const num = Number(value)
+  return Number.isFinite(num) && num > 0 ? num : fallback
 }
 
 /**
@@ -37,16 +36,16 @@ export function convertCurrency(
   rates: ExchangeRates
 ): number {
   const numeric = Number(amount)
-  if (isNaN(numeric) || numeric === 0) return 0
+  if (!Number.isFinite(numeric) || numeric === 0) return 0
 
   const fromNorm = normalizeCurrency(from)
   const toNorm = normalizeCurrency(to)
   if (fromNorm === toNorm) return numeric
 
-  const usdToBs = rates.usdToBs > 0 ? rates.usdToBs : DEFAULT_RATES.usdToBs
-  const eurToBs = rates.eurToBs > 0 ? rates.eurToBs : DEFAULT_RATES.eurToBs
-  const usdToCop = rates.usdToCop > 0 ? rates.usdToCop : DEFAULT_RATES.usdToCop
-  const usdtToBs = rates.usdtToBs > 0 ? rates.usdtToBs : usdToBs
+  const usdToBs = positiveRate(rates?.usdToBs, DEFAULT_RATES.usdToBs)
+  const eurToBs = positiveRate(rates?.eurToBs, DEFAULT_RATES.eurToBs)
+  const usdToCop = positiveRate(rates?.usdToCop, DEFAULT_RATES.usdToCop)
+  const usdtToBs = positiveRate(rates?.usdtToBs, usdToBs)
 
   let amountInBs = numeric
   if (fromNorm === 'USD') {
@@ -70,7 +69,7 @@ export function convertCurrency(
 
 export function formatMoney(amount: number, currency: LegacyOrCurrentCurrency): string {
   const curr = normalizeCurrency(currency)
-  const val = Number(amount) || 0
+  const val = Number.isFinite(Number(amount)) ? Number(amount) : 0
 
   if (curr === 'BS') {
     return `BS ${val.toLocaleString('es-VE', {
@@ -137,7 +136,7 @@ export function formatThousandsWithComma(rawInput: string): string {
 
 export function parseCommaNumber(formattedInput: string): number {
   if (!formattedInput) return 0
-  const normalized = formattedInput.replace(/\./g, '').replace(',', '.')
-  const num = parseFloat(normalized)
-  return isNaN(num) ? 0 : num
+  const normalized = formattedInput.trim().replace(/\./g, '').replace(',', '.')
+  const num = Number(normalized)
+  return Number.isFinite(num) ? num : 0
 }

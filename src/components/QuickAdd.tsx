@@ -106,6 +106,15 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   useEffect(() => {
     if (!open) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
 
     let initialRate = DEFAULT_RATES.usdToBs
     const savedRaw = localStorage.getItem('app_exchange_rates')
@@ -305,7 +314,8 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   const modalNode = open ? (
     <div
-      className="fixed inset-0 z-[1000] isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+      style={{ position: 'fixed', inset: 0, zIndex: 2147483640 }}
+      className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center min-h-full p-4"
       onClick={() => setOpen(false)}
     >
       <div
@@ -319,7 +329,6 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
           </button>
         </div>
 
-        {/* Selector Gasto / Ingreso / Divisas con píldora deslizante real */}
         <div className="relative grid grid-cols-3 bg-white/[0.07] border border-white/10 p-1 rounded-xl mb-4">
           <div
             aria-hidden="true"
@@ -613,7 +622,15 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Registro rápido"
-        className="fixed bottom-24 right-5 left-auto bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 text-2xl shadow-2xl z-[900] flex items-center justify-center transition-transform active:scale-95"
+        style={{
+          position: 'fixed',
+          right: '20px',
+          left: 'auto',
+          bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
+          zIndex: 900,
+          touchAction: 'manipulation',
+        }}
+        className="bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 text-2xl shadow-2xl flex items-center justify-center transition-transform active:scale-95"
       >
         +
       </button>
