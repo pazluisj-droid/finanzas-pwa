@@ -205,28 +205,38 @@ const SIZE_PX: Record<'sm' | 'md' | 'lg', number> = {
 export default function InstitutionLogo({ name, size = 'md' }: InstitutionLogoProps) {
   const meta = resolveInstitution(name)
   const [imgFailed, setImgFailed] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
   const px = SIZE_PX[size]
 
   useEffect(() => {
     setImgFailed(false)
+    setRetryCount(0)
   }, [name, meta.fileName])
 
-  const src = meta.fileName ? `/logos/${meta.fileName}` : ''
+  const baseSrc = meta.fileName ? `/logos/${meta.fileName}` : ''
+  const src = baseSrc && retryCount > 0 ? `${baseSrc}?v=${retryCount}` : baseSrc
+
+  const handleImgError = () => {
+    if (retryCount < 1) {
+      setRetryCount((prev) => prev + 1)
+    } else {
+      setImgFailed(true)
+    }
+  }
 
   if (src && !imgFailed) {
     return (
       <div
         style={{ width: px, height: px, minWidth: px, minHeight: px }}
-        className={`${SIZE_CLASSES[size]} bg-white border border-zinc-700/60 flex items-center justify-center overflow-hidden shrink-0 p-1`}
+        className={`${SIZE_CLASSES[size]} border border-white/10 flex items-center justify-center overflow-hidden shrink-0`}
         title={name}
       >
         <img
           src={src}
           alt={name}
-          loading="lazy"
           decoding="async"
-          onError={() => setImgFailed(true)}
-          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+          onError={handleImgError}
+          className="w-full h-full object-cover"
         />
       </div>
     )
