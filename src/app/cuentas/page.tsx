@@ -8,7 +8,6 @@ import {
   convertCurrency,
   DEFAULT_RATES,
   formatMoney,
-  formatThousandsWithComma,
   normalizeCurrency,
   parseCommaNumber,
 } from '@/lib/rates'
@@ -22,6 +21,29 @@ const ACCOUNT_ROLES = [
 ] as const
 
 type AccountRole = (typeof ACCOUNT_ROLES)[number]
+
+function sanitizeDecimalInput(raw: string): string {
+  // Permite dígitos, coma y punto; convierte punto a coma para edición uniforme
+  const normalized = raw.replace(/\s+/g, '').replace(/\./g, ',')
+  let result = ''
+  let seenSeparator = false
+
+  for (const ch of normalized) {
+    if (/\d/.test(ch)) {
+      result += ch
+    } else if (ch === ',' && !seenSeparator) {
+      result += result.length === 0 ? '0,' : ','
+      seenSeparator = true
+    }
+  }
+
+  // Limita a máximo 2 decimales si ya se escribió la coma
+  const parts = result.split(',')
+  if (parts.length === 2) {
+    return `${parts[0]},${parts[1].slice(0, 2)}`
+  }
+  return result
+}
 
 function encodeAccountName(role: AccountRole, rawName: string): string {
   const clean = rawName.trim()
@@ -130,7 +152,7 @@ export default function Cuentas() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const numericBalance = parseCommaNumber(balanceInput)
+      const numericBalance = Number(parseCommaNumber(balanceInput).toFixed(2))
       const encodedName = encodeAccountName(role, name)
 
       const { error } = await supabase.from('accounts').insert({
@@ -154,7 +176,7 @@ export default function Cuentas() {
   }
 
   const handleUpdateBalance = async (id: string) => {
-    const numericBalance = parseCommaNumber(editBalanceInput)
+    const numericBalance = Number(parseCommaNumber(editBalanceInput).toFixed(2))
     if (isNaN(numericBalance)) return
 
     const { error } = await supabase
@@ -194,7 +216,7 @@ export default function Cuentas() {
     e.preventDefault()
     if (transferring) return
 
-    const amountToSend = parseCommaNumber(transferAmountInput)
+    const amountToSend = Number(parseCommaNumber(transferAmountInput).toFixed(2))
     const origin = accounts.find((a) => a.id === fromAccId)
     const destination = accounts.find((a) => a.id === toAccId)
 
@@ -218,7 +240,6 @@ export default function Cuentas() {
         convertCurrency(amountToSend, originCurr, destCurr, rates).toFixed(2)
       )
 
-      const originMeta = parseAccountMeta(origin.name)
       const destMeta = parseAccountMeta(destination.name)
       const today = new Date().toISOString().split('T')[0]
 
@@ -236,8 +257,8 @@ export default function Cuentas() {
         return
       }
 
-      const nextOriginBalance = Number(origin.balance) - amountToSend
-      const nextDestBalance = Number(destination.balance) + amountReceived
+      const nextOriginBalance = Number((Number(origin.balance) - amountToSend).toFixed(2))
+      const nextDestBalance = Number((Number(destination.balance) + amountReceived).toFixed(2))
 
       const [{ error: origErr }, { error: destErr }] = await Promise.all([
         supabase.from('accounts').update({ balance: nextOriginBalance }).eq('id', origin.id),
@@ -275,7 +296,7 @@ export default function Cuentas() {
     }
     for (const acc of accounts) {
       const c = normalizeCurrency(acc.currency)
-      map[c] = (map[c] || 0) + Number(acc.balance)
+      map[c] = Number(((map[c] || 0) + Number(acc.balance)).toFixed(2))
     }
     return map
   }, [accounts])
@@ -391,7 +412,7 @@ export default function Cuentas() {
                 inputMode="decimal"
                 placeholder="0,00"
                 value={transferAmountInput}
-                onChange={(e) => setTransferAmountInput(formatThousandsWithComma(e.target.value))}
+                onChange={(e) => setTransferAmountInput(sanitizeDecimalInput(e.target.value))}
                 required
                 className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
               />
@@ -482,7 +503,7 @@ export default function Cuentas() {
               inputMode="decimal"
               placeholder="0,00"
               value={balanceInput}
-              onChange={(e) => setBalanceInput(formatThousandsWithComma(e.target.value))}
+              onChange={(e) => setBalanceInput(sanitizeDecimalInput(e.target.value))}
               className="w-full bg-zinc-800 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
@@ -514,8 +535,6 @@ export default function Cuentas() {
                 className="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 flex items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-3">
-                  <span className="text-xs font-medium text-zinc-300">{meta.displayName}</span>
-
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-base">{meta.displayName}</span>
@@ -534,7 +553,7 @@ export default function Cuentas() {
                           inputMode="decimal"
                           value={editBalanceInput}
                           onChange={(e) =>
-                            setEditBalanceInput(formatThousandsWithComma(e.target.value))
+                            setEditBalanceInput(sanitizeDecimalInput(e.target.value))
                           }
                           autoFocus
                           className="bg-zinc-800 rounded-lg px-3 py-1.5 text-sm w-36 outline-none"
@@ -569,10 +588,7 @@ export default function Cuentas() {
                       onClick={() => {
                         setEditingId(acc.id)
                         setEditBalanceInput(
-                          Number(acc.balance).toLocaleString('es-VE', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })
+                          Number(acc.balance).toFixed(2).replace('.', ',')
                         )
                       }}
                       className="text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-2 rounded-xl"
