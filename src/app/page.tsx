@@ -85,6 +85,13 @@ export default function Home() {
     setUsdtBsInput(String(r.usdtToBs))
   }
 
+  const broadcastRates = (nextRates: ExchangeRates) => {
+    try {
+      localStorage.setItem('app_exchange_rates', JSON.stringify(nextRates))
+      window.dispatchEvent(new Event('app-rates-updated'))
+    } catch {}
+  }
+
   const loadRates = async () => {
     const savedRaw = localStorage.getItem('app_exchange_rates')
     let baseRates: ExchangeRates = { ...DEFAULT_RATES }
@@ -139,6 +146,7 @@ export default function Home() {
 
     setRates(baseRates)
     syncInputs(baseRates)
+    broadcastRates(baseRates)
   }
 
   const loadData = async () => {
@@ -250,7 +258,7 @@ export default function Home() {
 
     setRates(updated)
     syncInputs(updated)
-    localStorage.setItem('app_exchange_rates', JSON.stringify(updated))
+    broadcastRates(updated)
     setShowRatesEditor(false)
   }
 

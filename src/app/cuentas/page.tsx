@@ -23,6 +23,20 @@ const ACCOUNT_ROLES = [
 ] as const
 
 type AccountRole = (typeof ACCOUNT_ROLES)[number]
+type PagoMovilKind = 'P2P' | 'P2C'
+
+const PM_FEE_RATES: Record<PagoMovilKind, number> = {
+  P2P: 0.003,
+  P2C: 0.015,
+}
+
+function getTodayIsoDate(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
 function sanitizeDecimalInput(raw: string): string {
   const normalized = raw.replace(/\s+/g, '').replace(/\./g, ',')
@@ -93,6 +107,9 @@ export default function Cuentas() {
   const [fromAccId, setFromAccId] = useState('')
   const [toAccId, setToAccId] = useState('')
   const [transferAmountInput, setTransferAmountInput] = useState('')
+  const [transferDate, setTransferDate] = useState<string>(getTodayIsoDate)
+  const [isPagoMovil, setIsPagoMovil] = useState(false)
+  const [pmKind, setPmKind] = useState<PagoMovilKind>('P2P')
   const [transferring, setTransferring] = useState(false)
 
   const loadRatesFromStorage = () => {
@@ -231,7 +248,7 @@ export default function Cuentas() {
     e.preventDefault()
     if (transferring) return
 
-    const amountToSend = Number(parseCommaNumber(transferAmountInput).toFixed(2))
+    const baseAmount = Number(parseCommaNumber(transferAmountInput).toFixed(2))
     const origin = accounts.find((a) => a.id === fromAccId)
     const destination = accounts.find((a) => a.id === toAccId)
 
@@ -239,7 +256,7 @@ export default function Cuentas() {
       alert('Selecciona una cuenta de origen y otra de destino distintas.')
       return
     }
-    if (amountToSend <= 0) {
+    if (baseAmount <= 0) {
       alert('Ingresa un monto válido para transferir.')
       return
     }
@@ -251,20 +268,27 @@ export default function Cuentas() {
 
       const originCurr = normalizeCurrency(origin.currency)
       const destCurr = normalizeCurrency(destination.currency)
+      const feeRate = PM_FEE_RATES[pmKind]
+      const feeAmount = isPagoMovil ? Number((baseAmount * feeRate).toFixed(2)) : 0
+      const totalDebited = Number((baseAmount + feeAmount).toFixed(2))
       const amountReceived = Number(
-        convertCurrency(amountToSend, originCurr, destCurr, rates).toFixed(2)
+        convertCurrency(baseAmount, originCurr, destCurr, rates).toFixed(2)
       )
 
       const destMeta = parseAccountMeta(destination.name)
-      const today = new Date().toISOString().split('T')[0]
+      const txDate = transferDate || getTodayIsoDate()
+      const concept = `Transferencia a ${destMeta.displayName} (${formatMoney(amountReceived, destCurr)})`
+      const finalNote = isPagoMovil
+        ? `[PM|kind=${pmKind}|base=${baseAmount}|fee=${feeAmount}|total=${totalDebited}|curr=${originCurr}] ${concept}`
+        : concept
 
       const { error: txErr } = await supabase.from('transactions').insert({
         user_id: user.id,
         account_id: origin.id,
         type: 'gasto',
-        amount: amountToSend,
-        note: `Transferencia a ${destMeta.displayName} (${formatMoney(amountReceived, destCurr)})`,
-        date: today,
+        amount: totalDebited,
+        note: finalNote,
+        date: txDate,
       })
 
       if (txErr) {
@@ -272,7 +296,7 @@ export default function Cuentas() {
         return
       }
 
-      const nextOriginBalance = Number((Number(origin.balance) - amountToSend).toFixed(2))
+      const nextOriginBalance = Number((Number(origin.balance) - totalDebited).toFixed(2))
       const nextDestBalance = Number((Number(destination.balance) + amountReceived).toFixed(2))
 
       const [{ error: origErr }, { error: destErr }] = await Promise.all([
@@ -286,6 +310,9 @@ export default function Cuentas() {
       }
 
       setTransferAmountInput('')
+      setTransferDate(getTodayIsoDate())
+      setIsPagoMovil(false)
+      setPmKind('P2P')
       setShowTransfer(false)
       await loadAccounts()
     } finally {
@@ -320,17 +347,15 @@ export default function Cuentas() {
 
   const selectedOriginAcc = accounts.find((a) => a.id === fromAccId)
   const selectedDestAcc = accounts.find((a) => a.id === toAccId)
+  const originCurr = selectedOriginAcc ? normalizeCurrency(selectedOriginAcc.currency) : 'USD'
+  const destCurr = selectedDestAcc ? normalizeCurrency(selectedDestAcc.currency) : 'USD'
   const previewSend = parseCommaNumber(transferAmountInput)
+  const pmFeePctLabel = pmKind === 'P2C' ? '1,5%' : '0,3%'
+  const previewFee = isPagoMovil ? Number((previewSend * PM_FEE_RATES[pmKind]).toFixed(2)) : 0
+  const previewTotalDebit = Number((previewSend + previewFee).toFixed(2))
   const previewReceive =
     selectedOriginAcc && selectedDestAcc && previewSend > 0
-      ? Number(
-          convertCurrency(
-            previewSend,
-            normalizeCurrency(selectedOriginAcc.currency),
-            normalizeCurrency(selectedDestAcc.currency),
-            rates
-          ).toFixed(2)
-        )
+      ? Number(convertCurrency(previewSend, originCurr, destCurr, rates).toFixed(2))
       : 0
 
   const transferModalNode =
@@ -358,46 +383,115 @@ export default function Cuentas() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-white/[0.05] border border-white/10 rounded-xl px-3.5 py-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-medium text-zinc-200">Pago Móvil entre cuentas</p>
+                <p className="text-[11px] text-zinc-400">P2P: 0,3% · P2C (comercio): 1,5%</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPagoMovil(!isPagoMovil)}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  isPagoMovil
+                    ? 'bg-amber-400 text-zinc-950'
+                    : 'bg-white/[0.06] text-zinc-300 border border-white/10'
+                }`}
+              >
+                {isPagoMovil ? 'Activado' : 'Activar'}
+              </button>
+            </div>
+
+            {isPagoMovil && (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPmKind('P2P')}
+                  className={`py-1.5 rounded-lg text-xs font-medium ${
+                    pmKind === 'P2P'
+                      ? 'bg-white/95 text-zinc-950'
+                      : 'bg-white/[0.05] text-zinc-300 border border-white/10'
+                  }`}
+                >
+                  P2P (0,3%)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPmKind('P2C')}
+                  className={`py-1.5 rounded-lg text-xs font-medium ${
+                    pmKind === 'P2C'
+                      ? 'bg-white/95 text-zinc-950'
+                      : 'bg-white/[0.05] text-zinc-300 border border-white/10'
+                  }`}
+                >
+                  P2C (1,5%)
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] text-zinc-400 mb-1">Desde cuenta</label>
-              <select
-                value={fromAccId}
-                onChange={(e) => setFromAccId(e.target.value)}
-                className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
-              >
-                {accounts.map((acc) => {
-                  const meta = parseAccountMeta(acc.name)
-                  return (
-                    <option key={acc.id} value={acc.id}>
-                      {meta.displayName} ({normalizeCurrency(acc.currency)})
-                    </option>
-                  )
-                })}
-              </select>
+              <div className="flex items-center gap-2">
+                {selectedOriginAcc && (
+                  <div className="shrink-0">
+                    <InstitutionLogo
+                      name={parseAccountMeta(selectedOriginAcc.name).displayName}
+                      size="sm"
+                    />
+                  </div>
+                )}
+                <select
+                  value={fromAccId}
+                  onChange={(e) => setFromAccId(e.target.value)}
+                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                >
+                  {accounts.map((acc) => {
+                    const meta = parseAccountMeta(acc.name)
+                    return (
+                      <option key={acc.id} value={acc.id}>
+                        {meta.displayName} ({normalizeCurrency(acc.currency)})
+                      </option>
+                    )
+                  })}
+                </select>
+              </div>
             </div>
 
             <div>
               <label className="block text-[11px] text-zinc-400 mb-1">Hacia cuenta</label>
-              <select
-                value={toAccId}
-                onChange={(e) => setToAccId(e.target.value)}
-                className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
-              >
-                {accounts.map((acc) => {
-                  const meta = parseAccountMeta(acc.name)
-                  return (
-                    <option key={acc.id} value={acc.id}>
-                      {meta.displayName} ({normalizeCurrency(acc.currency)})
-                    </option>
-                  )
-                })}
-              </select>
+              <div className="flex items-center gap-2">
+                {selectedDestAcc && (
+                  <div className="shrink-0">
+                    <InstitutionLogo
+                      name={parseAccountMeta(selectedDestAcc.name).displayName}
+                      size="sm"
+                    />
+                  </div>
+                )}
+                <select
+                  value={toAccId}
+                  onChange={(e) => setToAccId(e.target.value)}
+                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                >
+                  {accounts.map((acc) => {
+                    const meta = parseAccountMeta(acc.name)
+                    return (
+                      <option key={acc.id} value={acc.id}>
+                        {meta.displayName} ({normalizeCurrency(acc.currency)})
+                      </option>
+                    )
+                  })}
+                </select>
+              </div>
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] text-zinc-400 mb-1">
-                Monto ({selectedOriginAcc ? normalizeCurrency(selectedOriginAcc.currency) : 'USD'})
+                Monto ({originCurr})
               </label>
               <input
                 type="text"
@@ -409,19 +503,39 @@ export default function Cuentas() {
                 className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
               />
             </div>
+
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
+              <input
+                type="date"
+                value={transferDate}
+                onChange={(e) => setTransferDate(e.target.value || getTodayIsoDate())}
+                required
+                className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+              />
+            </div>
           </div>
 
           {selectedOriginAcc && selectedDestAcc && previewSend > 0 && (
-            <p className="text-xs text-zinc-400">
-              Sale:{' '}
-              <span className="text-red-400 font-medium">
-                -{formatMoney(previewSend, normalizeCurrency(selectedOriginAcc.currency))}
-              </span>{' '}
-              → Entra:{' '}
-              <span className="text-emerald-400 font-medium">
-                +{formatMoney(previewReceive, normalizeCurrency(selectedDestAcc.currency))}
-              </span>
-            </p>
+            <div className="bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1">
+              <p className="text-zinc-400">
+                Sale:{' '}
+                <span className="text-red-400 font-medium">
+                  -{formatMoney(previewTotalDebit, originCurr)}
+                </span>{' '}
+                → Entra:{' '}
+                <span className="text-emerald-400 font-medium">
+                  +{formatMoney(previewReceive, destCurr)}
+                </span>
+              </p>
+              {isPagoMovil && (
+                <p className="text-amber-300">
+                  Pago Móvil {pmKind}: {formatMoney(previewSend, originCurr)} + Comisión{' '}
+                  {pmFeePctLabel} ({formatMoney(previewFee, originCurr)}) = Total{' '}
+                  <strong>{formatMoney(previewTotalDebit, originCurr)}</strong>
+                </p>
+              )}
+            </div>
           )}
 
           <div className="flex justify-end gap-2 pt-1">
@@ -471,7 +585,10 @@ export default function Cuentas() {
           {accounts.length >= 2 && (
             <button
               type="button"
-              onClick={() => setShowTransfer(true)}
+              onClick={() => {
+                setTransferDate(getTodayIsoDate())
+                setShowTransfer(true)
+              }}
               className="ios-glass-surface hover:bg-white/15 border-sky-400/35 rounded-2xl px-3.5 py-3 flex flex-col items-start justify-center text-left transition-colors"
             >
               <span className="text-xs font-medium text-sky-300">⇄ Transferir</span>

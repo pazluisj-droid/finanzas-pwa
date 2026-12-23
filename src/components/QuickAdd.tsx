@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '@/lib/supabase'
 import InstitutionLogo from '@/components/InstitutionLogo'
@@ -59,6 +59,14 @@ const FX_FEE_RATES: Record<FxPurchaseKind, number> = {
 
 const TX_TABS: TxTab[] = ['gasto', 'ingreso', 'divisas']
 
+function getTodayIsoDate(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 function sanitizeDecimalInput(raw: string): string {
   const normalized = raw.replace(/\s+/g, '').replace(/\./g, ',')
   let result = ''
@@ -84,11 +92,48 @@ function stripAccountRolePrefix(rawName: string): string {
   return rawName.replace(/^\[(Banco|Efectivo|Billetera \/ Exchange|Tarjeta)\]\s*/i, '').trim()
 }
 
+function readExchangeRatesFromStorage(): ExchangeRates {
+  let baseRates: ExchangeRates = { ...DEFAULT_RATES }
+  try {
+    const savedRaw = localStorage.getItem('app_exchange_rates')
+    if (savedRaw) {
+      const parsed = JSON.parse(savedRaw) as Partial<ExchangeRates>
+      baseRates = {
+        usdToBs: Number(parsed.usdToBs) > 0 ? Number(parsed.usdToBs) : DEFAULT_RATES.usdToBs,
+        eurToBs: Number(parsed.eurToBs) > 0 ? Number(parsed.eurToBs) : DEFAULT_RATES.eurToBs,
+        usdToCop: Number(parsed.usdToCop) > 0 ? Number(parsed.usdToCop) : DEFAULT_RATES.usdToCop,
+        usdtToBs:
+          Number(parsed.usdtToBs) > 0
+            ? Number(parsed.usdtToBs)
+            : Number(parsed.usdToBs) > 0
+              ? Number(parsed.usdToBs)
+              : DEFAULT_RATES.usdtToBs,
+      }
+    }
+  } catch {}
+  return baseRates
+}
+
+function getSuggestedRateForCurrency(curr: string, rates: ExchangeRates): number {
+  const norm = normalizeCurrency(curr)
+  if (norm === 'EUR') return rates.eurToBs
+  if (norm === 'USDT') return rates.usdtToBs
+  return rates.usdToBs
+}
+
+function formatRateInput(val: number): string {
+  return val.toLocaleString('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
 export default function QuickAdd({ accounts, onSaved }: Props) {
   const [mounted, setMounted] = useState(false)
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [amountInput, setAmountInput] = useState('')
+  const [txDate, setTxDate] = useState<string>(getTodayIsoDate)
   const [selectedAccountId, setSelectedAccountId] = useState('')
   const [txType, setTxType] = useState<TxTab>('gasto')
   const [isPagoMovil, setIsPagoMovil] = useState(false)
@@ -99,11 +144,22 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const [fxKind, setFxKind] = useState<FxPurchaseKind>('INTERVENCION')
   const [fxUsdInput, setFxUsdInput] = useState('100')
   const [fxRateInput, setFxRateInput] = useState('')
+  const fxRateEditedRef = useRef(false)
   const [sourceAccountId, setSourceAccountId] = useState('')
   const [destAccountId, setDestAccountId] = useState('')
 
   const bsAccounts = accounts.filter((a) => normalizeCurrency(a.currency) === 'BS')
   const foreignAccounts = accounts.filter((a) => normalizeCurrency(a.currency) !== 'BS')
+
+  const activeAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0]
+  const activeCurrency = activeAccount ? normalizeCurrency(activeAccount.currency) : 'USD'
+
+  const srcAccountObj = accounts.find((a) => a.id === sourceAccountId) || bsAccounts[0] || accounts[0]
+  const dstAccountObj =
+    accounts.find((a) => a.id === destAccountId) ||
+    foreignAccounts.find((a) => a.id !== srcAccountObj?.id) ||
+    accounts.find((a) => a.id !== srcAccountObj?.id)
+  const dstCurrLabel = dstAccountObj ? normalizeCurrency(dstAccountObj.currency) : 'USD'
 
   useEffect(() => {
     setMounted(true)
@@ -119,25 +175,30 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   }, [open])
 
   useEffect(() => {
-    if (!open) return
-
-    let initialRate = DEFAULT_RATES.usdToBs
-    const savedRaw = localStorage.getItem('app_exchange_rates')
-    if (savedRaw) {
-      try {
-        const parsed = JSON.parse(savedRaw) as Partial<ExchangeRates>
-        if (Number(parsed.usdToBs) > 0) {
-          initialRate = Number(parsed.usdToBs)
-        }
-      } catch {}
+    if (!open) {
+      fxRateEditedRef.current = false
+      return
     }
 
-    setFxRateInput(
-      initialRate.toLocaleString('es-VE', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })
-    )
+    const syncFromRates = () => {
+      if (fxRateEditedRef.current) return
+      const currentRates = readExchangeRatesFromStorage()
+      const targetCurr = dstAccountObj?.currency || 'USD'
+      setFxRateInput(formatRateInput(getSuggestedRateForCurrency(targetCurr, currentRates)))
+    }
+
+    syncFromRates()
+
+    window.addEventListener('storage', syncFromRates)
+    window.addEventListener('app-rates-updated', syncFromRates)
+    return () => {
+      window.removeEventListener('storage', syncFromRates)
+      window.removeEventListener('app-rates-updated', syncFromRates)
+    }
+  }, [open, dstAccountObj?.currency])
+
+  useEffect(() => {
+    if (!open) return
 
     if (!selectedAccountId && accounts.length > 0) {
       setSelectedAccountId((bsAccounts[0] || accounts[0]).id)
@@ -169,9 +230,6 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       else if (/\bp2p\b/i.test(text)) setPmKind('P2P')
     }
   }, [text])
-
-  const activeAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0]
-  const activeCurrency = activeAccount ? normalizeCurrency(activeAccount.currency) : 'USD'
 
   const getFxMeta = (kind: FxPurchaseKind) => {
     if (kind === 'MESA_CAMBIO') return { feeRate: FX_FEE_RATES.MESA_CAMBIO, pctLabel: '0,25%', labelShort: 'Mesa de cambio' }
@@ -212,7 +270,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         type: 'gasto',
         amount: totalBsDebited,
         note: encodedNote,
-        date: new Date().toISOString().split('T')[0],
+        date: txDate || getTodayIsoDate(),
       })
       if (txError) return alert(txError.message)
 
@@ -223,7 +281,9 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
       setText('')
       setAmountInput('')
+      setTxDate(getTodayIsoDate())
       setTxType('gasto')
+      fxRateEditedRef.current = false
       setOpen(false)
       onSaved()
     } finally {
@@ -261,7 +321,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         type: txType,
         amount: totalAmount,
         note: finalNote,
-        date: new Date().toISOString().split('T')[0],
+        date: txDate || getTodayIsoDate(),
       })
       if (txError) return alert(txError.message)
 
@@ -274,9 +334,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
       setText('')
       setAmountInput('')
+      setTxDate(getTodayIsoDate())
       setTxType('gasto')
       setIsPagoMovil(false)
       setPmKind('P2P')
+      fxRateEditedRef.current = false
       setOpen(false)
       onSaved()
     } finally {
@@ -308,12 +370,6 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const fxBaseBs = Number((fxUsdVal * fxRateVal).toFixed(2))
   const fxFeeBs = Number((fxBaseBs * fxMeta.feeRate).toFixed(2))
   const fxTotalBs = Number((fxBaseBs + fxFeeBs).toFixed(2))
-  const srcAccountObj = accounts.find((a) => a.id === sourceAccountId) || bsAccounts[0] || accounts[0]
-  const dstAccountObj =
-    accounts.find((a) => a.id === destAccountId) ||
-    foreignAccounts.find((a) => a.id !== srcAccountObj?.id) ||
-    accounts.find((a) => a.id !== srcAccountObj?.id)
-  const dstCurrLabel = dstAccountObj ? normalizeCurrency(dstAccountObj.currency) : 'USD'
 
   const baseAmountPreview = parseCommaNumber(amountInput)
   const applyPmPreview = txType === 'gasto' && isPagoMovil
@@ -417,12 +473,28 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Tasa (BS por {dstCurrLabel})</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] text-zinc-400">Tasa (BS por {dstCurrLabel})</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fxRateEditedRef.current = false
+                      const currentRates = readExchangeRatesFromStorage()
+                      setFxRateInput(formatRateInput(getSuggestedRateForCurrency(dstCurrLabel, currentRates)))
+                    }}
+                    className="text-[10px] text-sky-300 hover:text-sky-200 underline"
+                  >
+                    Sync Inicio
+                  </button>
+                </div>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={fxRateInput}
-                  onChange={(e) => setFxRateInput(formatThousandsWithComma(e.target.value))}
+                  onChange={(e) => {
+                    fxRateEditedRef.current = true
+                    setFxRateInput(formatThousandsWithComma(e.target.value))
+                  }}
                   className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
                 />
               </div>
@@ -460,7 +532,10 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                   )}
                   <select
                     value={destAccountId}
-                    onChange={(e) => setDestAccountId(e.target.value)}
+                    onChange={(e) => {
+                      fxRateEditedRef.current = false
+                      setDestAccountId(e.target.value)
+                    }}
                     className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
                   >
                     {accounts.map((acc) => (
@@ -473,13 +548,27 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               </div>
             </div>
 
-            <input
-              type="text"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Nota opcional (ej. Compra mesa de cambio)"
-              className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
+                <input
+                  type="date"
+                  value={txDate}
+                  onChange={(e) => setTxDate(e.target.value || getTodayIsoDate())}
+                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Nota opcional</label>
+                <input
+                  type="text"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Ej. Compra mesa de cambio"
+                  className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+            </div>
 
             <div className="bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1.5">
               <div className="flex justify-between text-zinc-400">
@@ -578,17 +667,28 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Monto ({activeCurrency})</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="0,00"
-                value={amountInput}
-                onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
-                className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-4 py-3 text-lg outline-none"
-                style={{ fontSize: '18px' }}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Monto ({activeCurrency})</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
+                  className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-4 py-3 text-lg outline-none"
+                  style={{ fontSize: '18px' }}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
+                <input
+                  type="date"
+                  value={txDate}
+                  onChange={(e) => setTxDate(e.target.value || getTodayIsoDate())}
+                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-3 text-sm outline-none"
+                />
+              </div>
             </div>
 
             <div>
@@ -650,7 +750,10 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setTxDate(getTodayIsoDate())
+          setOpen(true)
+        }}
         aria-label="Registro rápido"
         style={{
           position: 'fixed',
