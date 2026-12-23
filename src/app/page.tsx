@@ -33,6 +33,20 @@ interface ShoppingItem {
 const NOTES_STORAGE_KEY = 'app_quick_notes_v1'
 const SHOPPING_STORAGE_KEY = 'app_shopping_list_v1'
 
+async function fetchCopTrmRate(fallbackRate: number): Promise<number> {
+  try {
+    const res = await fetch('https://co.dolarapi.com/v1/trm', {
+      cache: 'no-store',
+    })
+    if (!res.ok) return fallbackRate
+    const data = (await res.json()) as { valor?: number | string }
+    const parsed = Number(data?.valor)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallbackRate
+  } catch {
+    return fallbackRate
+  }
+}
+
 export default function Home() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [planned, setPlanned] = useState<PlannedExpense[]>([])
@@ -143,6 +157,8 @@ export default function Home() {
         }
       }
     } catch {}
+
+    baseRates.usdToCop = await fetchCopTrmRate(baseRates.usdToCop)
 
     setRates(baseRates)
     syncInputs(baseRates)
@@ -541,7 +557,7 @@ export default function Home() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 mt-2 text-sm text-zinc-200">
               <span>1 USD = <strong>{rates.usdToBs.toFixed(2)} BS</strong> (BCV)</span>
               <span>1 EUR = <strong>{rates.eurToBs.toFixed(2)} BS</strong> (BCV)</span>
-              <span>1 USD = <strong>{rates.usdToCop.toLocaleString('es-CO')} COP</strong></span>
+              <span>1 USD = <strong>{rates.usdToCop.toLocaleString('es-CO')} COP</strong> (TRM)</span>
               <span>1 USDT = <strong>{rates.usdtToBs.toFixed(2)} BS</strong></span>
             </div>
           </div>
@@ -577,7 +593,7 @@ export default function Home() {
               />
             </div>
             <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">1 USD en COP</label>
+              <label className="block text-[11px] text-zinc-400 mb-1">1 USD en COP (TRM)</label>
               <input
                 type="number"
                 step="any"
