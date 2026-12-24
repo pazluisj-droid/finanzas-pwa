@@ -58,7 +58,8 @@ const FX_FEE_RATES: Record<FxPurchaseKind, number> = {
 }
 
 const TX_TABS: TxTab[] = ['gasto', 'ingreso', 'divisas']
-const CLOSE_ANIM_MS = 220
+const OPEN_ANIM_MS = 380
+const CLOSE_ANIM_MS = 270
 
 function getTodayIsoDate(): string {
   if (typeof window === 'undefined') return ''
@@ -135,7 +136,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const [open, setOpen] = useState(false)
   const [closing, setClosing] = useState(false)
   const [entered, setEntered] = useState(false)
-  const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({ x: 120, y: 180 })
+  const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({ x: 140, y: 240 })
 
   const fabRef = useRef<HTMLButtonElement | null>(null)
   const closeTimerRef = useRef<number | null>(null)
@@ -440,6 +441,14 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const pmFeeAmount = applyPmPreview ? Number((baseAmountPreview * PM_FEE_RATES[pmKind]).toFixed(2)) : 0
   const pmTotalAmount = Number((baseAmountPreview + pmFeeAmount).toFixed(2))
 
+  // Barrido direccional estilo Genie (macOS): desliza hacia el botón y se estrecha en Y antes de desaparecer
+  const sweepTranslateX = Math.max(40, Math.min(220, originOffset.x * 0.72))
+  const sweepTranslateY = Math.max(90, Math.min(340, originOffset.y * 0.78))
+  const animDuration = closing ? CLOSE_ANIM_MS : OPEN_ANIM_MS
+  const animEasing = closing
+    ? 'cubic-bezier(0.36, 0, 0.66, -0.56)'
+    : 'cubic-bezier(0.16, 1, 0.3, 1)'
+
   const modalNode = open ? (
     <div
       style={{
@@ -447,7 +456,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
         inset: 0,
         zIndex: 2147483640,
         opacity: isExpanded ? 1 : 0,
-        transition: `opacity ${CLOSE_ANIM_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+        transition: `opacity ${closing ? CLOSE_ANIM_MS : 260}ms ease-out`,
       }}
       className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center min-h-full p-4"
       onClick={closeModal}
@@ -455,16 +464,15 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
+          transformOrigin: '88% 92%',
           transform: isExpanded
-            ? 'translate3d(0, 0, 0) scale(1)'
-            : `translate3d(${originOffset.x * 0.55}px, ${originOffset.y * 0.55}px, 0) scale(0.28)`,
+            ? 'translate3d(0, 0, 0) scaleX(1) scaleY(1) skewY(0deg)'
+            : `translate3d(${sweepTranslateX}px, ${sweepTranslateY}px, 0) scaleX(0.46) scaleY(0.16) skewY(-4deg)`,
           opacity: isExpanded ? 1 : 0,
-          borderRadius: isExpanded ? '24px' : '9999px',
-          transition:
-            'transform 340ms cubic-bezier(0.18, 0.92, 0.25, 1), opacity 220ms ease-out, border-radius 320ms cubic-bezier(0.18, 0.92, 0.25, 1)',
-          willChange: 'transform, opacity, border-radius',
+          transition: `transform ${animDuration}ms ${closing ? 'cubic-bezier(0.4, 0, 0.85, 0.3)' : animEasing}, opacity ${closing ? 180 : 240}ms ease-out`,
+          willChange: 'transform, opacity',
         }}
-        className="ios-glass-modal w-full max-w-lg p-5 max-h-[88dvh] overflow-y-auto overscroll-contain text-white"
+        className="ios-glass-modal rounded-3xl w-full max-w-lg p-5 max-h-[88dvh] overflow-y-auto overscroll-contain text-white"
       >
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-medium">Registro rápido</h3>
