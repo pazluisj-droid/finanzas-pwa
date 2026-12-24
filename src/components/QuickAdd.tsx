@@ -58,6 +58,7 @@ const FX_FEE_RATES: Record<FxPurchaseKind, number> = {
 }
 
 const TX_TABS: TxTab[] = ['gasto', 'ingreso', 'divisas']
+const CLOSE_ANIM_MS = 220
 
 function getTodayIsoDate(): string {
   if (typeof window === 'undefined') return ''
@@ -132,6 +133,14 @@ function formatRateInput(val: number): string {
 export default function QuickAdd({ accounts, onSaved }: Props) {
   const [mounted, setMounted] = useState(false)
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [entered, setEntered] = useState(false)
+  const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({ x: 120, y: 180 })
+
+  const fabRef = useRef<HTMLButtonElement | null>(null)
+  const closeTimerRef = useRef<number | null>(null)
+  const enterRafRef = useRef<number | null>(null)
+
   const [text, setText] = useState('')
   const [amountInput, setAmountInput] = useState('')
   const [txDate, setTxDate] = useState<string>('')
@@ -162,9 +171,57 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     accounts.find((a) => a.id !== srcAccountObj?.id)
   const dstCurrLabel = dstAccountObj ? normalizeCurrency(dstAccountObj.currency) : 'USD'
 
+  const clearTimers = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    if (enterRafRef.current !== null) {
+      window.cancelAnimationFrame(enterRafRef.current)
+      enterRafRef.current = null
+    }
+  }
+
+  const openModal = () => {
+    clearTimers()
+    const rect = fabRef.current?.getBoundingClientRect()
+    if (rect) {
+      const fabCenterX = rect.left + rect.width / 2
+      const fabCenterY = rect.top + rect.height / 2
+      const viewportCenterX = window.innerWidth / 2
+      const viewportCenterY = window.innerHeight / 2
+      setOriginOffset({
+        x: fabCenterX - viewportCenterX,
+        y: fabCenterY - viewportCenterY,
+      })
+    }
+    setTxDate(getTodayIsoDate())
+    setClosing(false)
+    setEntered(false)
+    setOpen(true)
+    enterRafRef.current = window.requestAnimationFrame(() => {
+      enterRafRef.current = window.requestAnimationFrame(() => {
+        setEntered(true)
+      })
+    })
+  }
+
+  const closeModal = () => {
+    if (!open || closing) return
+    clearTimers()
+    setClosing(true)
+    setEntered(false)
+    closeTimerRef.current = window.setTimeout(() => {
+      setOpen(false)
+      setClosing(false)
+      closeTimerRef.current = null
+    }, CLOSE_ANIM_MS)
+  }
+
   useEffect(() => {
     setMounted(true)
     setTxDate(getTodayIsoDate())
+    return () => clearTimers()
   }, [])
 
   useEffect(() => {
@@ -289,7 +346,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       setTxDate(getTodayIsoDate())
       setTxType('gasto')
       fxRateEditedRef.current = false
-      setOpen(false)
+      closeModal()
       onSaved()
     } finally {
       setSaving(false)
@@ -344,7 +401,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       setIsPagoMovil(false)
       setPmKind('P2P')
       fxRateEditedRef.current = false
-      setOpen(false)
+      closeModal()
       onSaved()
     } finally {
       setSaving(false)
@@ -368,6 +425,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   }
 
   const activeTabIndex = TX_TABS.indexOf(txType)
+  const isExpanded = open && !closing && entered
 
   const fxUsdVal = parseCommaNumber(fxUsdInput)
   const fxRateVal = parseCommaNumber(fxRateInput)
@@ -384,17 +442,33 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   const modalNode = open ? (
     <div
-      style={{ position: 'fixed', inset: 0, zIndex: 2147483640 }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 2147483640,
+        opacity: isExpanded ? 1 : 0,
+        transition: `opacity ${CLOSE_ANIM_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+      }}
       className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center min-h-full p-4"
-      onClick={() => setOpen(false)}
+      onClick={closeModal}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain text-white"
+        style={{
+          transform: isExpanded
+            ? 'translate3d(0, 0, 0) scale(1)'
+            : `translate3d(${originOffset.x * 0.55}px, ${originOffset.y * 0.55}px, 0) scale(0.28)`,
+          opacity: isExpanded ? 1 : 0,
+          borderRadius: isExpanded ? '24px' : '9999px',
+          transition:
+            'transform 340ms cubic-bezier(0.18, 0.92, 0.25, 1), opacity 220ms ease-out, border-radius 320ms cubic-bezier(0.18, 0.92, 0.25, 1)',
+          willChange: 'transform, opacity, border-radius',
+        }}
+        className="ios-glass-modal w-full max-w-lg p-5 max-h-[88dvh] overflow-y-auto overscroll-contain text-white"
       >
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-medium">Registro rápido</h3>
-          <button type="button" onClick={() => setOpen(false)} className="text-zinc-400 hover:text-white px-2">
+          <button type="button" onClick={closeModal} className="text-zinc-400 hover:text-white px-2">
             ✕
           </button>
         </div>
@@ -750,26 +824,33 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     </div>
   ) : null
 
+  const showCloseIcon = open && !closing
+
   return (
     <>
       <button
+        ref={fabRef}
         type="button"
-        onClick={() => {
-          setTxDate(getTodayIsoDate())
-          setOpen(true)
-        }}
-        aria-label="Registro rápido"
+        onClick={() => (showCloseIcon ? closeModal() : openModal())}
+        aria-label={showCloseIcon ? 'Cerrar registro rápido' : 'Registro rápido'}
         style={{
           position: 'fixed',
           right: '20px',
           left: 'auto',
           bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
-          zIndex: 900,
+          zIndex: 2147483645,
           touchAction: 'manipulation',
         }}
-        className="bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 text-2xl shadow-2xl flex items-center justify-center transition-transform active:scale-95"
+        className="bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 shadow-2xl flex items-center justify-center transition-transform active:scale-95"
       >
-        +
+        <span
+          aria-hidden="true"
+          className={`inline-block text-2xl leading-none font-light transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            showCloseIcon ? 'rotate-45' : 'rotate-0'
+          }`}
+        >
+          +
+        </span>
       </button>
       {mounted && modalNode ? createPortal(modalNode, document.body) : null}
     </>

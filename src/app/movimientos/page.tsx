@@ -630,7 +630,7 @@ export default function Movimientos() {
   ) : null
 
   return (
-    <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
+    <div className="ios-ambient-bg min-h-dvh overflow-x-clip p-4 md:p-6 pb-28">
       <div className="mb-6">
         <h1 className="text-2xl font-light">Movimientos</h1>
         <p className="text-sm text-zinc-400 mt-1">Historial de gastos e ingresos</p>
@@ -728,9 +728,9 @@ export default function Movimientos() {
                   return (
                     <div
                       key={tx.id}
-                      className="ios-glass-card rounded-2xl p-3.5 sm:p-4 space-y-2.5"
+                      className="ios-glass-card rounded-2xl p-3.5 sm:p-4 space-y-2 min-w-0"
                     >
-                      <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start justify-between gap-2 min-w-0">
                         <div className="flex items-start gap-2.5 min-w-0 flex-1">
                           <div className="shrink-0 pt-0.5">
                             {showDualFxLogos ? (
@@ -747,35 +747,9 @@ export default function Movimientos() {
                             )}
                           </div>
 
-                          <div className="min-w-0 flex-1">
-                            <p className="font-medium text-sm sm:text-base leading-snug break-words">
-                              {meta.concept || (isExpense ? 'Gasto' : 'Ingreso')}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-zinc-400 mt-0.5">
-                              <span className="whitespace-nowrap">{cleanAccName}</span>
-                              <span className="shrink-0">•</span>
-                              <span className="whitespace-nowrap shrink-0">
-                                {formatDateDDMMYYYY(tx.date)}
-                              </span>
-
-                              {meta.isPagoMovil && (
-                                <>
-                                  <span className="shrink-0">•</span>
-                                  <span className="whitespace-nowrap shrink-0 font-medium text-amber-300">
-                                    Pago Móvil {meta.pmKind}
-                                  </span>
-                                </>
-                              )}
-                              {meta.isFxPurchase && (
-                                <>
-                                  <span className="shrink-0">•</span>
-                                  <span className="whitespace-nowrap shrink-0 font-medium text-sky-300">
-                                    {fxInfo.label} · {fxInfo.pct}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
+                          <p className="font-medium text-sm sm:text-base leading-snug break-words min-w-0">
+                            {meta.concept || (isExpense ? 'Gasto' : 'Ingreso')}
+                          </p>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -803,6 +777,30 @@ export default function Movimientos() {
                             ✕
                           </button>
                         </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[10.5px] tracking-tight text-zinc-400 pl-9 min-w-0 overflow-hidden">
+                        <span className="whitespace-nowrap shrink-0">{cleanAccName}</span>
+                        <span className="shrink-0">•</span>
+                        <span className="whitespace-nowrap shrink-0">
+                          {formatDateDDMMYYYY(tx.date)}
+                        </span>
+                        {meta.isPagoMovil && (
+                          <>
+                            <span className="shrink-0">•</span>
+                            <span className="whitespace-nowrap font-medium text-amber-300 truncate">
+                              Pago Móvil {meta.pmKind}
+                            </span>
+                          </>
+                        )}
+                        {meta.isFxPurchase && (
+                          <>
+                            <span className="shrink-0">•</span>
+                            <span className="whitespace-nowrap font-medium text-sky-300 truncate">
+                              {fxInfo.label} · {fxInfo.pct}
+                            </span>
+                          </>
+                        )}
                       </div>
 
                       {meta.isPagoMovil && (
