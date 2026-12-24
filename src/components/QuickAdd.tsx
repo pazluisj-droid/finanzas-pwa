@@ -441,7 +441,6 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const pmFeeAmount = applyPmPreview ? Number((baseAmountPreview * PM_FEE_RATES[pmKind]).toFixed(2)) : 0
   const pmTotalAmount = Number((baseAmountPreview + pmFeeAmount).toFixed(2))
 
-  // Barrido direccional estilo Genie (macOS): desliza hacia el botón y se estrecha en Y antes de desaparecer
   const sweepTranslateX = Math.max(40, Math.min(220, originOffset.x * 0.72))
   const sweepTranslateY = Math.max(90, Math.min(340, originOffset.y * 0.78))
   const animDuration = closing ? CLOSE_ANIM_MS : OPEN_ANIM_MS
@@ -657,7 +656,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               </div>
             </div>
 
-            <div className="bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1.5">
+            <div className="bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1.5 tabular-nums">
               <div className="flex justify-between text-zinc-400">
                 <span>Monto base en BS:</span>
                 <span className="text-zinc-200">{formatMoney(fxBaseBs, 'BS')}</span>
@@ -809,7 +808,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
             </div>
 
             {baseAmountPreview > 0 && (
-              <div className="text-xs text-zinc-400 pt-1 space-y-1">
+              <div className="text-xs text-zinc-400 pt-1 space-y-1 tabular-nums">
                 <p>
                   Se {txType === 'gasto' ? 'debitará de' : 'sumará en'}{' '}
                   <span className="text-zinc-200">{activeAccount?.name || 'Sin cuenta'}</span>:{' '}
@@ -834,33 +833,40 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   const showCloseIcon = open && !closing
 
+  const fabNode = (
+    <button
+      ref={fabRef}
+      type="button"
+      onClick={() => (showCloseIcon ? closeModal() : openModal())}
+      aria-label={showCloseIcon ? 'Cerrar registro rápido' : 'Registro rápido'}
+      style={{
+        position: 'fixed',
+        right: '20px',
+        left: 'auto',
+        bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
+        zIndex: 2147483645,
+        touchAction: 'manipulation',
+        transform: 'translateZ(0)',
+      }}
+      className="bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 shadow-2xl flex items-center justify-center transition-transform active:scale-95"
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-block text-2xl leading-none font-light transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          showCloseIcon ? 'rotate-45' : 'rotate-0'
+        }`}
+      >
+        +
+      </span>
+    </button>
+  )
+
+  if (!mounted) return null
+
   return (
     <>
-      <button
-        ref={fabRef}
-        type="button"
-        onClick={() => (showCloseIcon ? closeModal() : openModal())}
-        aria-label={showCloseIcon ? 'Cerrar registro rápido' : 'Registro rápido'}
-        style={{
-          position: 'fixed',
-          right: '20px',
-          left: 'auto',
-          bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
-          zIndex: 2147483645,
-          touchAction: 'manipulation',
-        }}
-        className="bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 shadow-2xl flex items-center justify-center transition-transform active:scale-95"
-      >
-        <span
-          aria-hidden="true"
-          className={`inline-block text-2xl leading-none font-light transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            showCloseIcon ? 'rotate-45' : 'rotate-0'
-          }`}
-        >
-          +
-        </span>
-      </button>
-      {mounted && modalNode ? createPortal(modalNode, document.body) : null}
+      {createPortal(fabNode, document.body)}
+      {modalNode ? createPortal(modalNode, document.body) : null}
     </>
   )
 }
