@@ -751,22 +751,28 @@ export default function Movimientos() {
                             <p className="font-medium text-sm sm:text-base leading-snug break-words">
                               {meta.concept || (isExpense ? 'Gasto' : 'Ingreso')}
                             </p>
-                            <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400 mt-0.5">
-                              <div className="flex items-center gap-1.5 min-w-0 whitespace-nowrap">
-                                <span className="truncate">{cleanAccName}</span>
-                                <span>•</span>
-                                <span className="shrink-0">{formatDateDDMMYYYY(tx.date)}</span>
-                              </div>
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-zinc-400 mt-0.5">
+                              <span className="whitespace-nowrap">{cleanAccName}</span>
+                              <span className="shrink-0">•</span>
+                              <span className="whitespace-nowrap shrink-0">
+                                {formatDateDDMMYYYY(tx.date)}
+                              </span>
 
                               {meta.isPagoMovil && (
-                                <span className="inline-flex items-center shrink-0 whitespace-nowrap font-medium bg-amber-400/15 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded text-[10px]">
-                                  Pago Móvil {meta.pmKind}
-                                </span>
+                                <>
+                                  <span className="shrink-0">•</span>
+                                  <span className="whitespace-nowrap shrink-0 font-medium text-amber-300">
+                                    Pago Móvil {meta.pmKind}
+                                  </span>
+                                </>
                               )}
                               {meta.isFxPurchase && (
-                                <span className="inline-flex items-center shrink-0 whitespace-nowrap font-medium bg-sky-400/15 text-sky-300 border border-sky-400/30 px-1.5 py-0.5 rounded text-[10px]">
-                                  {fxInfo.label} · {fxInfo.pct}
-                                </span>
+                                <>
+                                  <span className="shrink-0">•</span>
+                                  <span className="whitespace-nowrap shrink-0 font-medium text-sky-300">
+                                    {fxInfo.label} · {fxInfo.pct}
+                                  </span>
+                                </>
                               )}
                             </div>
                           </div>
