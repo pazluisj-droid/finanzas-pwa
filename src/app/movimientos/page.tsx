@@ -516,6 +516,8 @@ export default function Movimientos() {
     return groups
   }, [filtered])
 
+  const filterKey = `${filter}-${selectedMonth}-${selectedYear}-${selectedAccountId}`
+
   if (loading) return <div className="ios-ambient-bg min-h-dvh p-6 text-zinc-400">Cargando movimientos...</div>
 
   const editModalNode = editingTx ? (
@@ -527,7 +529,7 @@ export default function Movimientos() {
       <form
         onSubmit={handleSaveEdit}
         onClick={(e) => e.stopPropagation()}
-        className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-3 text-white"
+        className="ios-glass-modal app-soft-enter w-full max-w-lg rounded-3xl p-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-3 text-white"
       >
         <div className="flex items-center justify-between mb-1">
           <h3 className="text-lg font-medium">Editar movimiento</h3>
@@ -545,68 +547,70 @@ export default function Movimientos() {
           options={editTypeOptions}
           value={editType}
           onChange={setEditType}
-          className="grid-cols-2 w-full"
+          className="grid-cols-2 w-fit"
         />
 
-        <div className="min-w-0">
-          <label className="block text-[11px] text-zinc-400 mb-1">Cuenta / banco</label>
-          <div className="flex items-center gap-2 min-w-0">
-            {editSelectedAccount && (
-              <div className="shrink-0">
-                <InstitutionLogo
-                  name={stripAccountRolePrefix(editSelectedAccount.name)}
-                  size="sm"
-                />
-              </div>
-            )}
-            <select
-              value={editAccountId}
-              onChange={(e) => setEditAccountId(e.target.value)}
-              className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-            >
-              {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {stripAccountRolePrefix(acc.name)} ({normalizeCurrency(acc.currency)})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div key={editType} className="app-tab-sweep space-y-3">
           <div className="min-w-0">
-            <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+            <label className="block text-[11px] text-zinc-400 mb-1">Cuenta / banco</label>
+            <div className="flex items-center gap-2 min-w-0">
+              {editSelectedAccount && (
+                <div className="shrink-0">
+                  <InstitutionLogo
+                    name={stripAccountRolePrefix(editSelectedAccount.name)}
+                    size="sm"
+                  />
+                </div>
+              )}
+              <select
+                value={editAccountId}
+                onChange={(e) => setEditAccountId(e.target.value)}
+                className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {stripAccountRolePrefix(acc.name)} ({normalizeCurrency(acc.currency)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="min-w-0">
+              <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={editAmountInput}
+                onChange={(e) => setEditAmountInput(sanitizeDecimalInput(e.target.value))}
+                required
+                className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+
+            <div className="min-w-0 overflow-hidden">
+              <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
+              <input
+                type="date"
+                value={editDate}
+                onChange={(e) => setEditDate(e.target.value)}
+                required
+                className="block w-full min-w-0 max-w-full appearance-none bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <label className="block text-[11px] text-zinc-400 mb-1">Concepto o descripción</label>
             <input
               type="text"
-              inputMode="decimal"
-              value={editAmountInput}
-              onChange={(e) => setEditAmountInput(sanitizeDecimalInput(e.target.value))}
-              required
+              value={editConcept}
+              onChange={(e) => setEditConcept(e.target.value)}
+              placeholder="Ej. Farmacia, café, pago..."
               className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
-
-          <div className="min-w-0 overflow-hidden">
-            <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
-            <input
-              type="date"
-              value={editDate}
-              onChange={(e) => setEditDate(e.target.value)}
-              required
-              className="block w-full min-w-0 max-w-full appearance-none bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="min-w-0">
-          <label className="block text-[11px] text-zinc-400 mb-1">Concepto o descripción</label>
-          <input
-            type="text"
-            value={editConcept}
-            onChange={(e) => setEditConcept(e.target.value)}
-            placeholder="Ej. Farmacia, café, pago..."
-            className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-          />
         </div>
 
         <div className="flex gap-2 pt-2">
@@ -692,176 +696,178 @@ export default function Movimientos() {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
-          No hay movimientos que coincidan con este filtro. Usa el botón <strong>+</strong> para registrar uno.
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {groupedByMonth.map((group) => (
-            <section key={group.key} className="space-y-3">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                <h2 className="text-sm font-medium text-zinc-200">{group.title}</h2>
-                <span className="text-xs text-zinc-400">
-                  {group.items.length} {group.items.length === 1 ? 'movimiento' : 'movimientos'}
-                </span>
-              </div>
+      <div key={filterKey} className="app-tab-sweep">
+        {filtered.length === 0 ? (
+          <div className="ios-glass-card app-soft-enter rounded-2xl p-8 text-center text-zinc-400 text-sm">
+            No hay movimientos que coincidan con este filtro. Usa el botón <strong>+</strong> para registrar uno.
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {groupedByMonth.map((group) => (
+              <section key={group.key} className="space-y-3">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h2 className="text-sm font-medium text-zinc-200">{group.title}</h2>
+                  <span className="text-xs text-zinc-400">
+                    {group.items.length} {group.items.length === 1 ? 'movimiento' : 'movimientos'}
+                  </span>
+                </div>
 
-              <div className="space-y-3">
-                {group.items.map((tx) => {
-                  const acc = accountMap.get(tx.account_id)
-                  const curr: Currency = acc ? normalizeCurrency(acc.currency) : 'USD'
-                  const isExpense = tx.type === 'gasto'
-                  const meta = parseTransactionNote(tx.note, Number(tx.amount), curr)
-                  const displayCurr = meta.pmCurrency || curr
-                  const fxInfo = getFxLabelAndFee(meta.fxKind)
-                  const cleanAccName = stripAccountRolePrefix(acc?.name || 'Cuenta eliminada')
+                <div className="space-y-3">
+                  {group.items.map((tx) => {
+                    const acc = accountMap.get(tx.account_id)
+                    const curr: Currency = acc ? normalizeCurrency(acc.currency) : 'USD'
+                    const isExpense = tx.type === 'gasto'
+                    const meta = parseTransactionNote(tx.note, Number(tx.amount), curr)
+                    const displayCurr = meta.pmCurrency || curr
+                    const fxInfo = getFxLabelAndFee(meta.fxKind)
+                    const cleanAccName = stripAccountRolePrefix(acc?.name || 'Cuenta eliminada')
 
-                  const srcLogoName = stripAccountRolePrefix(meta.fxSrcName || acc?.name || 'Cuenta')
-                  const dstLogoName = stripAccountRolePrefix(meta.fxDstName || '')
-                  const showDualFxLogos =
-                    meta.isFxPurchase &&
-                    Boolean(meta.fxSrcName) &&
-                    Boolean(meta.fxDstName) &&
-                    srcLogoName !== dstLogoName
+                    const srcLogoName = stripAccountRolePrefix(meta.fxSrcName || acc?.name || 'Cuenta')
+                    const dstLogoName = stripAccountRolePrefix(meta.fxDstName || '')
+                    const showDualFxLogos =
+                      meta.isFxPurchase &&
+                      Boolean(meta.fxSrcName) &&
+                      Boolean(meta.fxDstName) &&
+                      srcLogoName !== dstLogoName
 
-                  return (
-                    <div
-                      key={tx.id}
-                      className="ios-glass-card rounded-2xl p-3.5 sm:p-4 space-y-2 min-w-0"
-                    >
-                      <div className="flex items-start justify-between gap-2 min-w-0">
-                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                          <div className="shrink-0 pt-0.5">
-                            {showDualFxLogos ? (
-                              <div className="flex items-center gap-1">
-                                <InstitutionLogo name={srcLogoName} size="sm" />
-                                <span className="text-[10px] text-zinc-400">→</span>
-                                <InstitutionLogo name={dstLogoName} size="sm" />
-                              </div>
-                            ) : (
-                              <InstitutionLogo
-                                name={stripAccountRolePrefix(acc?.name || meta.fxSrcName || 'Cuenta')}
-                                size="sm"
-                              />
-                            )}
+                    return (
+                      <div
+                        key={tx.id}
+                        className="ios-glass-card app-soft-enter rounded-2xl p-3.5 sm:p-4 space-y-2 min-w-0"
+                      >
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <div className="shrink-0 pt-0.5">
+                              {showDualFxLogos ? (
+                                <div className="flex items-center gap-1">
+                                  <InstitutionLogo name={srcLogoName} size="sm" />
+                                  <span className="text-[10px] text-zinc-400">→</span>
+                                  <InstitutionLogo name={dstLogoName} size="sm" />
+                                </div>
+                              ) : (
+                                <InstitutionLogo
+                                  name={stripAccountRolePrefix(acc?.name || meta.fxSrcName || 'Cuenta')}
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+
+                            <p className="font-medium text-sm sm:text-base leading-snug break-words min-w-0">
+                              {meta.concept || (isExpense ? 'Gasto' : 'Ingreso')}
+                            </p>
                           </div>
 
-                          <p className="font-medium text-sm sm:text-base leading-snug break-words min-w-0">
-                            {meta.concept || (isExpense ? 'Gasto' : 'Ingreso')}
-                          </p>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`text-sm sm:text-base font-medium whitespace-nowrap ${
+                                isExpense ? 'text-red-400' : 'text-emerald-400'
+                              }`}
+                            >
+                              {formatTxAmount(tx.amount, curr, tx.type)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(tx)}
+                              className="text-xs bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 px-2 py-1 rounded-lg transition-colors"
+                              title="Editar movimiento"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(tx)}
+                              className="text-xs text-zinc-400 hover:text-red-400 px-1.5 py-1"
+                              title="Eliminar movimiento"
+                            >
+                              ✕
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            className={`text-sm sm:text-base font-medium whitespace-nowrap ${
-                              isExpense ? 'text-red-400' : 'text-emerald-400'
-                            }`}
-                          >
-                            {formatTxAmount(tx.amount, curr, tx.type)}
+                        <div className="flex items-center gap-1.5 text-[10.5px] tracking-tight text-zinc-400 pl-9 min-w-0 overflow-hidden">
+                          <span className="whitespace-nowrap shrink-0">{cleanAccName}</span>
+                          <span className="shrink-0">•</span>
+                          <span className="whitespace-nowrap shrink-0">
+                            {formatDateDDMMYYYY(tx.date)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(tx)}
-                            className="text-xs bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 px-2 py-1 rounded-lg transition-colors"
-                            title="Editar movimiento"
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(tx)}
-                            className="text-xs text-zinc-400 hover:text-red-400 px-1.5 py-1"
-                            title="Eliminar movimiento"
-                          >
-                            ✕
-                          </button>
+                          {meta.isPagoMovil && (
+                            <>
+                              <span className="shrink-0">•</span>
+                              <span className="whitespace-nowrap font-medium text-amber-300 truncate">
+                                Pago Móvil {meta.pmKind}
+                              </span>
+                            </>
+                          )}
+                          {meta.isFxPurchase && (
+                            <>
+                              <span className="shrink-0">•</span>
+                              <span className="whitespace-nowrap font-medium text-sky-300 truncate">
+                                {fxInfo.label} · {fxInfo.pct}
+                              </span>
+                            </>
+                          )}
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-1.5 text-[10.5px] tracking-tight text-zinc-400 pl-9 min-w-0 overflow-hidden">
-                        <span className="whitespace-nowrap shrink-0">{cleanAccName}</span>
-                        <span className="shrink-0">•</span>
-                        <span className="whitespace-nowrap shrink-0">
-                          {formatDateDDMMYYYY(tx.date)}
-                        </span>
                         {meta.isPagoMovil && (
-                          <>
-                            <span className="shrink-0">•</span>
-                            <span className="whitespace-nowrap font-medium text-amber-300 truncate">
-                              Pago Móvil {meta.pmKind}
-                            </span>
-                          </>
+                          <div className="grid grid-cols-3 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px]">
+                            <div className="min-w-0">
+                              <p className="text-zinc-400">Monto</p>
+                              <p className="text-zinc-100 font-medium truncate">
+                                {formatMoney(meta.baseAmount, displayCurr)}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-amber-300/90">Com. ({meta.feePctLabel})</p>
+                              <p className="text-amber-300 font-medium truncate">
+                                {formatMoney(meta.feeAmount, displayCurr)}
+                              </p>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <p className="text-zinc-400">Total</p>
+                              <p className="text-white font-medium truncate">
+                                {formatMoney(meta.totalAmount, displayCurr)}
+                              </p>
+                            </div>
+                          </div>
                         )}
+
                         {meta.isFxPurchase && (
-                          <>
-                            <span className="shrink-0">•</span>
-                            <span className="whitespace-nowrap font-medium text-sky-300 truncate">
-                              {fxInfo.label} · {fxInfo.pct}
-                            </span>
-                          </>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px]">
+                            <div className="min-w-0">
+                              <p className="text-zinc-400">Acreditado</p>
+                              <p className="text-emerald-400 font-medium truncate">
+                                +{formatMoney(meta.fxUsdPurchased, meta.fxDstCurrency)}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-zinc-400">Base BS</p>
+                              <p className="text-zinc-100 font-medium truncate">
+                                {formatMoney(meta.fxBaseBs, 'BS')}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-amber-300/90">Com. ({fxInfo.pct})</p>
+                              <p className="text-amber-300 font-medium truncate">
+                                {formatMoney(meta.fxFeeBs, 'BS')}
+                              </p>
+                            </div>
+                            <div className="min-w-0 sm:text-right">
+                              <p className="text-zinc-400">Total debitado</p>
+                              <p className="text-white font-medium truncate">
+                                {formatMoney(meta.fxTotalBs, 'BS')}
+                              </p>
+                            </div>
+                          </div>
                         )}
                       </div>
-
-                      {meta.isPagoMovil && (
-                        <div className="grid grid-cols-3 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px]">
-                          <div className="min-w-0">
-                            <p className="text-zinc-400">Monto</p>
-                            <p className="text-zinc-100 font-medium truncate">
-                              {formatMoney(meta.baseAmount, displayCurr)}
-                            </p>
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-amber-300/90">Com. ({meta.feePctLabel})</p>
-                            <p className="text-amber-300 font-medium truncate">
-                              {formatMoney(meta.feeAmount, displayCurr)}
-                            </p>
-                          </div>
-                          <div className="min-w-0 text-right">
-                            <p className="text-zinc-400">Total</p>
-                            <p className="text-white font-medium truncate">
-                              {formatMoney(meta.totalAmount, displayCurr)}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {meta.isFxPurchase && (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px]">
-                          <div className="min-w-0">
-                            <p className="text-zinc-400">Acreditado</p>
-                            <p className="text-emerald-400 font-medium truncate">
-                              +{formatMoney(meta.fxUsdPurchased, meta.fxDstCurrency)}
-                            </p>
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-zinc-400">Base BS</p>
-                            <p className="text-zinc-100 font-medium truncate">
-                              {formatMoney(meta.fxBaseBs, 'BS')}
-                            </p>
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-amber-300/90">Com. ({fxInfo.pct})</p>
-                            <p className="text-amber-300 font-medium truncate">
-                              {formatMoney(meta.fxFeeBs, 'BS')}
-                            </p>
-                          </div>
-                          <div className="min-w-0 sm:text-right">
-                            <p className="text-zinc-400">Total debitado</p>
-                            <p className="text-white font-medium truncate">
-                              {formatMoney(meta.fxTotalBs, 'BS')}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+                    )
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
 
       <QuickAdd accounts={accounts} onSaved={loadData} />
       {mounted && editModalNode ? createPortal(editModalNode, document.body) : null}
