@@ -28,6 +28,7 @@ export default function SegmentedGlassControl<T extends string>({
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const hasMeasuredOnce = useRef(false)
+  const [pressedValue, setPressedValue] = useState<T | null>(null)
 
   const [thumb, setThumb] = useState<{
     left: number
@@ -118,6 +119,7 @@ export default function SegmentedGlassControl<T extends string>({
 
       {options.map((opt) => {
         const active = opt.value === value
+        const pressed = pressedValue === opt.value
         return (
           <button
             key={opt.value}
@@ -128,10 +130,14 @@ export default function SegmentedGlassControl<T extends string>({
             role="tab"
             aria-selected={active}
             tabIndex={active ? 0 : -1}
+            onPointerDown={() => setPressedValue(opt.value)}
+            onPointerUp={() => setPressedValue(null)}
+            onPointerLeave={() => setPressedValue(null)}
+            onPointerCancel={() => setPressedValue(null)}
             onClick={() => onChange(opt.value)}
-            className={`relative z-10 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors duration-200 shrink-0 ${
+            className={`relative z-10 px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200 shrink-0 ${
               active ? 'text-zinc-950' : 'text-zinc-300 hover:text-white'
-            }`}
+            } ${pressed ? 'scale-95' : 'scale-100'}`}
           >
             {opt.label}
           </button>

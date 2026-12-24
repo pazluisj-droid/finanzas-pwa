@@ -15,6 +15,7 @@ export default function BottomNav() {
   const pathname = usePathname()
   const navRef = useRef<HTMLDivElement | null>(null)
   const itemRefs = useRef<(HTMLAnchorElement | null)[]>([])
+  const prevIndexRef = useRef<number | null>(null)
 
   const activeIndex = Math.max(
     0,
@@ -24,6 +25,7 @@ export default function BottomNav() {
   )
 
   const [pill, setPill] = useState({ x: 0, width: 0, ready: false })
+  const [pressedIdx, setPressedIdx] = useState<number | null>(null)
 
   useEffect(() => {
     let rafId = 0
@@ -52,6 +54,16 @@ export default function BottomNav() {
 
     updatePill()
     rafId = requestAnimationFrame(updatePill)
+
+    if (prevIndexRef.current !== null && prevIndexRef.current !== activeIndex) {
+      const direction = activeIndex > prevIndexRef.current ? 'right' : 'left'
+      window.dispatchEvent(
+        new CustomEvent('app-nav-transition', {
+          detail: { from: prevIndexRef.current, to: activeIndex, direction },
+        })
+      )
+    }
+    prevIndexRef.current = activeIndex
 
     window.addEventListener('resize', updatePill)
     const observer =
@@ -94,12 +106,13 @@ export default function BottomNav() {
             transform: `translate3d(${pill.x}px, 0, 0)`,
             opacity: pill.ready ? 1 : 0,
             transition:
-              'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), width 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out',
+              'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out',
           }}
         />
 
         {navItems.map((item, idx) => {
           const active = idx === activeIndex
+          const pressed = pressedIdx === idx
           return (
             <Link
               key={item.href}
@@ -107,11 +120,21 @@ export default function BottomNav() {
               ref={(el) => {
                 itemRefs.current[idx] = el
               }}
-              className={`relative z-10 flex flex-col items-center justify-center py-1.5 rounded-xl transition-colors duration-200 ${
+              onPointerDown={() => setPressedIdx(idx)}
+              onPointerUp={() => setPressedIdx(null)}
+              onPointerLeave={() => setPressedIdx(null)}
+              onPointerCancel={() => setPressedIdx(null)}
+              className={`relative z-10 flex flex-col items-center justify-center py-1.5 rounded-xl transition-all duration-200 ${
                 active ? 'text-white font-medium' : 'text-zinc-400 hover:text-zinc-200'
-              }`}
+              } ${pressed ? 'scale-95' : 'scale-100'}`}
             >
-              <span className="text-base leading-none mb-0.5">{item.icon}</span>
+              <span
+                className={`text-base leading-none mb-0.5 transition-transform duration-300 ease-out ${
+                  active ? '-translate-y-0.5 scale-105' : 'translate-y-0 scale-100'
+                }`}
+              >
+                {item.icon}
+              </span>
               <span className="text-[11px] leading-tight">{item.label}</span>
             </Link>
           )

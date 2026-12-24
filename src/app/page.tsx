@@ -343,10 +343,10 @@ export default function Home() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[86dvh] flex flex-col text-white"
+        className="ios-glass-modal app-soft-enter w-full max-w-lg rounded-3xl p-5 max-h-[86dvh] flex flex-col text-white"
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-medium">Notas y listas</h3>
+          <h3 className="ios-section-title">Notas y listas</h3>
           <button
             type="button"
             onClick={() => setNotesOpen(false)}
@@ -382,7 +382,7 @@ export default function Home() {
           </button>
         </div>
 
-        <div className="overflow-y-auto overscroll-contain space-y-3 pr-0.5">
+        <div key={notesTab} className="app-tab-sweep overflow-y-auto overscroll-contain space-y-3 pr-0.5">
           {notesTab === 'notas' ? (
             <>
               <form onSubmit={handleAddNote} className="flex gap-2">
@@ -499,11 +499,11 @@ export default function Home() {
 
   return (
     <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
-      <div className="mb-2">
-        <p className="text-sm text-zinc-400">Patrimonio total</p>
+      <div className="mb-3">
+        <h1 className="ios-page-title">Patrimonio total</h1>
       </div>
 
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="flex items-center justify-between gap-2 mb-4">
         <SegmentedGlassControl
           ariaLabel="Moneda de visualización"
           options={currencyOptions}
@@ -520,41 +520,43 @@ export default function Home() {
         </button>
       </div>
 
-      <h1 className="text-4xl md:text-5xl font-light mb-2 tracking-tight">
-        {formatMoney(totalInDisplay, displayCurrency)}
-      </h1>
-      <p className="text-sm text-zinc-400 mb-6">
-        Disponible real: {formatMoney(realAvailableInDisplay, displayCurrency)}
-      </p>
+      <div key={displayCurrency} className="app-tab-sweep mb-6">
+        <p className="text-3xl md:text-4xl font-semibold tracking-tight text-white tabular-nums">
+          {formatMoney(totalInDisplay, displayCurrency)}
+        </p>
+        <p className="text-sm text-zinc-400 mt-1">
+          Disponible real: {formatMoney(realAvailableInDisplay, displayCurrency)}
+        </p>
+      </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
-        <div className="ios-glass-surface rounded-2xl p-4">
+        <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
           <p className="text-xs text-zinc-400">BS</p>
-          <p className="text-lg md:text-xl mt-1">{formatMoney(totalBs, 'BS')}</p>
+          <p className="text-lg md:text-xl font-semibold tabular-nums mt-1">{formatMoney(totalBs, 'BS')}</p>
         </div>
-        <div className="ios-glass-surface rounded-2xl p-4">
+        <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
           <p className="text-xs text-zinc-400">USD</p>
-          <p className="text-lg md:text-xl mt-1">{formatMoney(totalUsd, 'USD')}</p>
+          <p className="text-lg md:text-xl font-semibold tabular-nums mt-1">{formatMoney(totalUsd, 'USD')}</p>
         </div>
-        <div className="ios-glass-surface rounded-2xl p-4">
+        <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
           <p className="text-xs text-zinc-400">USDT</p>
-          <p className="text-lg md:text-xl mt-1">{formatMoney(totalUsdt, 'USDT')}</p>
+          <p className="text-lg md:text-xl font-semibold tabular-nums mt-1">{formatMoney(totalUsdt, 'USDT')}</p>
         </div>
-        <div className="ios-glass-surface rounded-2xl p-4">
+        <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
           <p className="text-xs text-zinc-400">EUR</p>
-          <p className="text-lg md:text-xl mt-1">{formatMoney(totalEur, 'EUR')}</p>
+          <p className="text-lg md:text-xl font-semibold tabular-nums mt-1">{formatMoney(totalEur, 'EUR')}</p>
         </div>
-        <div className="ios-glass-surface rounded-2xl p-4 col-span-2 sm:col-span-1">
+        <div className="ios-glass-surface app-soft-enter rounded-2xl p-4 col-span-2 sm:col-span-1">
           <p className="text-xs text-zinc-400">COP</p>
-          <p className="text-lg md:text-xl mt-1">{formatMoney(totalCop, 'COP')}</p>
+          <p className="text-lg md:text-xl font-semibold tabular-nums mt-1">{formatMoney(totalCop, 'COP')}</p>
         </div>
       </div>
 
       <div className="ios-glass-surface rounded-2xl p-4 mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs text-zinc-400">Tasas de referencia</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 mt-2 text-sm text-zinc-200">
+            <h2 className="ios-section-title">Tasas de referencia</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 mt-2 text-sm text-zinc-200 tabular-nums">
               <span>1 USD = <strong>{rates.usdToBs.toFixed(2)} BS</strong> (BCV)</span>
               <span>1 EUR = <strong>{rates.eurToBs.toFixed(2)} BS</strong> (BCV)</span>
               <span>1 USD = <strong>{rates.usdToCop.toLocaleString('es-CO')} COP</strong> (TRM)</span>
@@ -571,7 +573,7 @@ export default function Home() {
         </div>
 
         {showRatesEditor && (
-          <form onSubmit={handleSaveRates} className="mt-4 pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <form onSubmit={handleSaveRates} className="app-soft-enter mt-4 pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-[11px] text-zinc-400 mb-1">1 USD en BS (BCV)</label>
               <input
@@ -627,8 +629,8 @@ export default function Home() {
       <div className="ios-glass-surface rounded-2xl p-4 mb-6">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <p className="text-xs text-zinc-400">Calculadora de conversión</p>
-            <p className="text-[11px] text-zinc-500 mt-0.5">
+            <h2 className="ios-section-title">Calculadora de conversión</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
               Miles con punto (.) y decimales con coma (,)
             </p>
           </div>
@@ -689,7 +691,7 @@ export default function Home() {
           <span className="text-xs text-zinc-400">
             {formatMoney(parsedCalcAmount, fromCurr)} equivalen aprox. a:
           </span>
-          <span className="text-xl font-medium text-white">
+          <span className="text-xl font-semibold tabular-nums text-white">
             {formatMoney(convertedCalcValue, toCurr)}
           </span>
         </div>
@@ -698,8 +700,8 @@ export default function Home() {
       <div className="ios-glass-surface rounded-2xl p-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div>
-            <p className="text-xs text-zinc-400">Fondeo con tarjeta (USD → Binance)</p>
-            <p className="text-[11px] text-zinc-500 mt-0.5">
+            <h2 className="ios-section-title">Fondeo con tarjeta (USD → Binance)</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
               Calcula comisión del banco y comisión de recepción en Binance
             </p>
           </div>
@@ -712,68 +714,70 @@ export default function Home() {
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-          <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">
-              {cardMode === 'send' ? 'Monto a pasar (USD)' : 'Monto neto deseado (USD)'}
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={cardAmountInput}
-              onChange={(e) => setCardAmountInput(formatThousandsWithComma(e.target.value))}
-              placeholder="100"
-              className="w-full bg-zinc-950/70 border border-white/10 rounded-xl px-3 py-2.5 text-base outline-none"
-            />
+        <div key={cardMode} className="app-tab-sweep">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">
+                {cardMode === 'send' ? 'Monto a pasar (USD)' : 'Monto neto deseado (USD)'}
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={cardAmountInput}
+                onChange={(e) => setCardAmountInput(formatThousandsWithComma(e.target.value))}
+                placeholder="100"
+                className="w-full bg-zinc-950/70 border border-white/10 rounded-xl px-3 py-2.5 text-base outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Comisión banco (%)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={bankFeePct}
+                onChange={(e) => setBankFeePct(formatThousandsWithComma(e.target.value))}
+                placeholder="1,5"
+                className="w-full bg-zinc-950/70 border border-white/10 rounded-xl px-3 py-2.5 text-base outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Comisión Binance (%)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={binanceFeePct}
+                onChange={(e) => setBinanceFeePct(formatThousandsWithComma(e.target.value))}
+                placeholder="4,1"
+                className="w-full bg-zinc-950/70 border border-white/10 rounded-xl px-3 py-2.5 text-base outline-none"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Comisión banco (%)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={bankFeePct}
-              onChange={(e) => setBankFeePct(formatThousandsWithComma(e.target.value))}
-              placeholder="1,5"
-              className="w-full bg-zinc-950/70 border border-white/10 rounded-xl px-3 py-2.5 text-base outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Comisión Binance (%)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={binanceFeePct}
-              onChange={(e) => setBinanceFeePct(formatThousandsWithComma(e.target.value))}
-              placeholder="4,1"
-              className="w-full bg-zinc-950/70 border border-white/10 rounded-xl px-3 py-2.5 text-base outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="bg-zinc-950/60 border border-white/10 rounded-xl p-3.5 space-y-2 text-xs">
-          <div className="flex justify-between text-zinc-400">
-            <span>Monto base en operación:</span>
-            <span className="text-zinc-200">{formatMoney(sentUsd, 'USD')}</span>
-          </div>
-          <div className="flex justify-between text-zinc-400">
-            <span>Comisión banco ({bankFeePct || '0'}%):</span>
-            <span className="text-amber-300">+{formatMoney(bankFeeUsd, 'USD')}</span>
-          </div>
-          <div className="flex justify-between text-zinc-400">
-            <span>Comisión Binance ({binanceFeePct || '0'}%):</span>
-            <span className="text-red-400">-{formatMoney(binanceFeeUsd, 'USD')}</span>
-          </div>
-          <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <span className="text-zinc-300 font-medium">Te cae neto en Binance:</span>
-            <div className="sm:text-right">
-              <p className="text-lg font-medium text-emerald-400">
-                {formatMoney(netReceivedUsd, 'USD')}
-              </p>
-              <p className="text-[11px] text-zinc-400">
-                Ref. total tarjeta: {formatMoney(totalCardChargeUsd, 'USD')} · Eq. {formatMoney(netReceivedInBs, 'BS')}
-              </p>
+          <div className="bg-zinc-950/60 border border-white/10 rounded-xl p-3.5 space-y-2 text-xs tabular-nums">
+            <div className="flex justify-between text-zinc-400">
+              <span>Monto base en operación:</span>
+              <span className="text-zinc-200">{formatMoney(sentUsd, 'USD')}</span>
+            </div>
+            <div className="flex justify-between text-zinc-400">
+              <span>Comisión banco ({bankFeePct || '0'}%):</span>
+              <span className="text-amber-300">+{formatMoney(bankFeeUsd, 'USD')}</span>
+            </div>
+            <div className="flex justify-between text-zinc-400">
+              <span>Comisión Binance ({binanceFeePct || '0'}%):</span>
+              <span className="text-red-400">-{formatMoney(binanceFeeUsd, 'USD')}</span>
+            </div>
+            <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <span className="text-zinc-300 font-medium">Te cae neto en Binance:</span>
+              <div className="sm:text-right">
+                <p className="text-lg font-semibold text-emerald-400">
+                  {formatMoney(netReceivedUsd, 'USD')}
+                </p>
+                <p className="text-[11px] text-zinc-400">
+                  Ref. total tarjeta: {formatMoney(totalCardChargeUsd, 'USD')} · Eq. {formatMoney(netReceivedInBs, 'BS')}
+                </p>
+              </div>
             </div>
           </div>
         </div>

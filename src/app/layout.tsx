@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import BottomNav from '@/components/BottomNav'
+import RouteTransition from '@/components/RouteTransition'
 
 export const metadata: Metadata = {
   title: 'Finanzas',
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" className="dark overflow-x-clip">
       <body className="ios-ambient-bg min-h-dvh text-zinc-100 antialiased selection:bg-sky-400/30">
-        <div className="min-h-dvh relative">{children}</div>
+        <RouteTransition>{children}</RouteTransition>
         <BottomNav />
       </body>
     </html>
