@@ -30,7 +30,8 @@ const PM_FEE_RATES: Record<PagoMovilKind, number> = {
   P2C: 0.015,
 }
 
-function getTodayIsoDate(): string {
+function getClientTodayIsoDate(): string {
+  if (typeof window === 'undefined') return ''
   const now = new Date()
   const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
@@ -107,7 +108,7 @@ export default function Cuentas() {
   const [fromAccId, setFromAccId] = useState('')
   const [toAccId, setToAccId] = useState('')
   const [transferAmountInput, setTransferAmountInput] = useState('')
-  const [transferDate, setTransferDate] = useState<string>(getTodayIsoDate)
+  const [transferDate, setTransferDate] = useState<string>('')
   const [isPagoMovil, setIsPagoMovil] = useState(false)
   const [pmKind, setPmKind] = useState<PagoMovilKind>('P2P')
   const [transferring, setTransferring] = useState(false)
@@ -162,18 +163,22 @@ export default function Cuentas() {
 
   useEffect(() => {
     setMounted(true)
+    setTransferDate(getClientTodayIsoDate())
     loadRatesFromStorage()
     loadAccounts()
   }, [])
 
   useEffect(() => {
     if (!showTransfer) return
+    if (!transferDate) {
+      setTransferDate(getClientTodayIsoDate())
+    }
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prevOverflow
     }
-  }, [showTransfer])
+  }, [showTransfer, transferDate])
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -276,7 +281,7 @@ export default function Cuentas() {
       )
 
       const destMeta = parseAccountMeta(destination.name)
-      const txDate = transferDate || getTodayIsoDate()
+      const txDate = transferDate || getClientTodayIsoDate()
       const concept = `Transferencia a ${destMeta.displayName} (${formatMoney(amountReceived, destCurr)})`
       const finalNote = isPagoMovil
         ? `[PM|kind=${pmKind}|base=${baseAmount}|fee=${feeAmount}|total=${totalDebited}|curr=${originCurr}] ${concept}`
@@ -310,7 +315,7 @@ export default function Cuentas() {
       }
 
       setTransferAmountInput('')
-      setTransferDate(getTodayIsoDate())
+      setTransferDate(getClientTodayIsoDate())
       setIsPagoMovil(false)
       setPmKind('P2P')
       setShowTransfer(false)
@@ -509,7 +514,7 @@ export default function Cuentas() {
               <input
                 type="date"
                 value={transferDate}
-                onChange={(e) => setTransferDate(e.target.value || getTodayIsoDate())}
+                onChange={(e) => setTransferDate(e.target.value || getClientTodayIsoDate())}
                 required
                 className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
               />
@@ -586,7 +591,7 @@ export default function Cuentas() {
             <button
               type="button"
               onClick={() => {
-                setTransferDate(getTodayIsoDate())
+                setTransferDate(getClientTodayIsoDate())
                 setShowTransfer(true)
               }}
               className="ios-glass-surface hover:bg-white/15 border-sky-400/35 rounded-2xl px-3.5 py-3 flex flex-col items-start justify-center text-left transition-colors"
