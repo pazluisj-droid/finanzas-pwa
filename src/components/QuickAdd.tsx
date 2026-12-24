@@ -831,28 +831,37 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     </div>
   ) : null
 
-  const hideFab = open || closing
+  const showCloseIcon = open && !closing
 
-  const fabNode = hideFab ? null : (
+  const fabNode = (
     <button
       ref={fabRef}
       type="button"
-      onClick={openModal}
-      aria-label="Registro rápido"
+      onClick={() => (showCloseIcon ? closeModal() : openModal())}
+      aria-label={showCloseIcon ? 'Cerrar registro rápido' : 'Registro rápido'}
+      aria-hidden={showCloseIcon}
+      tabIndex={showCloseIcon ? -1 : 0}
       style={{
         position: 'fixed',
         right: '20px',
         left: 'auto',
         bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
-        zIndex: 30,
+        zIndex: 40,
         touchAction: 'manipulation',
+        pointerEvents: showCloseIcon ? 'none' : 'auto',
         transform: 'translateZ(0)',
       }}
-      className="bg-white/95 text-zinc-950 hover:bg-white rounded-full w-14 h-14 shadow-2xl flex items-center justify-center transition-transform active:scale-95"
+      className={`rounded-full w-14 h-14 shadow-2xl flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        showCloseIcon
+          ? 'bg-white/25 text-white/70 opacity-30 scale-95 shadow-none'
+          : 'bg-white/95 text-zinc-950 hover:bg-white opacity-100 scale-100 active:scale-95'
+      }`}
     >
       <span
         aria-hidden="true"
-        className="inline-block text-2xl leading-none font-light transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] rotate-0"
+        className={`inline-block text-2xl leading-none font-light transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          showCloseIcon ? 'rotate-45' : 'rotate-0'
+        }`}
       >
         +
       </span>
@@ -863,7 +872,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   return (
     <>
-      {fabNode ? createPortal(fabNode, document.body) : null}
+      {createPortal(fabNode, document.body)}
       {modalNode ? createPortal(modalNode, document.body) : null}
     </>
   )
