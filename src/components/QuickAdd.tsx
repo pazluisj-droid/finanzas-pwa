@@ -831,20 +831,20 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     </div>
   ) : null
 
-  const showCloseIcon = open && !closing
+  const hideFab = open || closing
 
-  const fabNode = (
+  const fabNode = hideFab ? null : (
     <button
       ref={fabRef}
       type="button"
-      onClick={() => (showCloseIcon ? closeModal() : openModal())}
-      aria-label={showCloseIcon ? 'Cerrar registro rápido' : 'Registro rápido'}
+      onClick={openModal}
+      aria-label="Registro rápido"
       style={{
         position: 'fixed',
         right: '20px',
         left: 'auto',
         bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))',
-        zIndex: 2147483645,
+        zIndex: 30,
         touchAction: 'manipulation',
         transform: 'translateZ(0)',
       }}
@@ -852,9 +852,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     >
       <span
         aria-hidden="true"
-        className={`inline-block text-2xl leading-none font-light transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          showCloseIcon ? 'rotate-45' : 'rotate-0'
-        }`}
+        className="inline-block text-2xl leading-none font-light transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] rotate-0"
       >
         +
       </span>
@@ -865,7 +863,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   return (
     <>
-      {createPortal(fabNode, document.body)}
+      {fabNode ? createPortal(fabNode, document.body) : null}
       {modalNode ? createPortal(modalNode, document.body) : null}
     </>
   )
