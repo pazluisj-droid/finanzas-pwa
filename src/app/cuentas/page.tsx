@@ -524,7 +524,7 @@ export default function Cuentas() {
           {selectedOriginAcc && selectedDestAcc && previewSend > 0 && (
             <div
               key={`${fromAccId}-${toAccId}-${String(isPagoMovil)}-${pmKind}`}
-              className="app-tab-sweep bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1"
+              className="app-tab-sweep bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1 tabular-nums"
             >
               <p className="text-zinc-400">
                 Sale:{' '}
@@ -569,8 +569,8 @@ export default function Cuentas() {
   return (
     <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="mb-6">
-        <h1 className="text-2xl font-light">Cuentas</h1>
-        <p className="text-sm text-zinc-400 mt-1">
+        <h1 className="ios-page-title">Cuentas</h1>
+        <p className="text-sm text-zinc-400 mt-1.5">
           Administra tus bancos, efectivo y billeteras
         </p>
       </div>
@@ -584,7 +584,7 @@ export default function Cuentas() {
               className="ios-glass-card app-soft-enter rounded-2xl px-3.5 py-3"
             >
               <p className="text-[11px] text-zinc-400">Total {curr}</p>
-              <p className="text-sm md:text-base font-medium text-zinc-100 mt-0.5">
+              <p className="text-sm md:text-base font-medium tabular-nums text-zinc-100 mt-0.5">
                 {formatMoney(totalsByCurrency[curr], curr)}
               </p>
             </div>
@@ -611,7 +611,7 @@ export default function Cuentas() {
         onSubmit={handleAdd}
         className="ios-glass-surface rounded-2xl p-4 mb-6 space-y-3"
       >
-        <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
+        <p className="ios-section-title text-zinc-400 uppercase tracking-wider">
           Nueva cuenta
         </p>
 
@@ -740,7 +740,7 @@ export default function Cuentas() {
                         </button>
                       </div>
                     ) : (
-                      <p className="text-xl font-light mt-1">
+                      <p className="text-xl font-light tabular-nums mt-1">
                         {formatMoney(acc.balance, normCurr)}
                       </p>
                     )}

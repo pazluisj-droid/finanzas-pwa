@@ -574,7 +574,7 @@ export default function Planificados() {
         className="ios-glass-modal app-soft-enter w-full max-w-md rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain space-y-3 text-white"
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-medium">Editar deuda</h3>
+          <h3 className="ios-section-title">Editar deuda</h3>
           <button
             type="button"
             onClick={() => setEditingDebt(null)}
@@ -686,10 +686,10 @@ export default function Planificados() {
     <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div key={activeTab} className="app-tab-sweep">
-          <h1 className="text-2xl font-light">
+          <h1 className="ios-page-title">
             {activeTab === 'planificados' ? 'Planificados' : 'Deudas'}
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">
+          <p className="text-sm text-zinc-400 mt-1.5">
             {activeTab === 'planificados'
               ? 'Organiza por sección y marca como pagado para descontar de tu cuenta'
               : 'Control de Me deben y Debo sincronizado en la nube'}
@@ -711,11 +711,11 @@ export default function Planificados() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
               <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
                 <p className="text-xs text-zinc-400">Pendiente planificado (ref. USD)</p>
-                <p className="text-xl mt-1">{formatMoney(totalPendingUsd, 'USD')}</p>
+                <p className="text-xl font-semibold tabular-nums mt-1">{formatMoney(totalPendingUsd, 'USD')}</p>
               </div>
               <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
                 <p className="text-xs text-zinc-400">Pendiente planificado (ref. BS)</p>
-                <p className="text-xl mt-1">{formatMoney(totalPendingBs, 'BS')}</p>
+                <p className="text-xl font-semibold tabular-nums mt-1">{formatMoney(totalPendingBs, 'BS')}</p>
               </div>
             </div>
 
@@ -886,7 +886,7 @@ export default function Planificados() {
                   {groupedByCategory.map((group) => (
                     <section key={group.category} className="space-y-3">
                       <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                        <h2 className="text-sm font-medium text-zinc-200">{group.category}</h2>
+                        <h2 className="ios-section-title">{group.category}</h2>
                         <span className="text-xs text-zinc-400">
                           {group.entries.length} {group.entries.length === 1 ? 'ítem' : 'ítems'}
                         </span>
@@ -935,7 +935,7 @@ export default function Planificados() {
                               </div>
 
                               <div className="flex items-center gap-2.5 self-end sm:self-center">
-                                <span className="text-base font-medium">
+                                <span className="text-base font-semibold tabular-nums">
                                   {formatMoney(Number(item.amount), itemCurr)}
                                 </span>
 
@@ -988,7 +988,7 @@ export default function Planificados() {
                     ))}
                   </select>
                 </div>
-                <p key={meDebenDisplayCurrency} className="app-tab-sweep text-xl text-emerald-400 font-medium">
+                <p key={meDebenDisplayCurrency} className="app-tab-sweep text-xl text-emerald-400 font-semibold tabular-nums">
                   {formatMoney(pendingMeDebenConverted, meDebenDisplayCurrency)}
                 </p>
               </div>
@@ -1009,7 +1009,7 @@ export default function Planificados() {
                     ))}
                   </select>
                 </div>
-                <p key={deboDisplayCurrency} className="app-tab-sweep text-xl text-red-400 font-medium">
+                <p key={deboDisplayCurrency} className="app-tab-sweep text-xl text-red-400 font-semibold tabular-nums">
                   {formatMoney(pendingYoDeboConverted, deboDisplayCurrency)}
                 </p>
               </div>
@@ -1152,7 +1152,7 @@ export default function Planificados() {
 
                       <div className="flex items-center gap-2 self-end sm:self-center">
                         <span
-                          className={`text-base font-medium ${
+                          className={`text-base font-semibold tabular-nums ${
                             debt.direction === 'ME_DEBEN' ? 'text-emerald-400' : 'text-red-400'
                           }`}
                         >

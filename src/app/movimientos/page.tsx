@@ -532,7 +532,7 @@ export default function Movimientos() {
         className="ios-glass-modal app-soft-enter w-full max-w-lg rounded-3xl p-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-3 text-white"
       >
         <div className="flex items-center justify-between mb-1">
-          <h3 className="text-lg font-medium">Editar movimiento</h3>
+          <h3 className="ios-section-title">Editar movimiento</h3>
           <button
             type="button"
             onClick={() => setEditingTx(null)}
@@ -636,8 +636,8 @@ export default function Movimientos() {
   return (
     <div className="ios-ambient-bg min-h-dvh overflow-x-clip p-4 md:p-6 pb-28">
       <div className="mb-6">
-        <h1 className="text-2xl font-light">Movimientos</h1>
-        <p className="text-sm text-zinc-400 mt-1">Historial de gastos e ingresos</p>
+        <h1 className="ios-page-title">Movimientos</h1>
+        <p className="text-sm text-zinc-400 mt-1.5">Historial de gastos e ingresos</p>
       </div>
 
       <div className="space-y-3 mb-6">
@@ -706,7 +706,7 @@ export default function Movimientos() {
             {groupedByMonth.map((group) => (
               <section key={group.key} className="space-y-3">
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <h2 className="text-sm font-medium text-zinc-200">{group.title}</h2>
+                  <h2 className="ios-section-title">{group.title}</h2>
                   <span className="text-xs text-zinc-400">
                     {group.items.length} {group.items.length === 1 ? 'movimiento' : 'movimientos'}
                   </span>
@@ -752,14 +752,14 @@ export default function Movimientos() {
                               )}
                             </div>
 
-                            <p className="font-medium text-sm sm:text-base leading-snug break-words min-w-0">
+                            <p className="ios-card-title leading-snug break-words min-w-0">
                               {meta.concept || (isExpense ? 'Gasto' : 'Ingreso')}
                             </p>
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span
-                              className={`text-sm sm:text-base font-medium whitespace-nowrap ${
+                              className={`text-sm sm:text-base font-medium whitespace-nowrap tabular-nums ${
                                 isExpense ? 'text-red-400' : 'text-emerald-400'
                               }`}
                             >
@@ -809,7 +809,7 @@ export default function Movimientos() {
                         </div>
 
                         {meta.isPagoMovil && (
-                          <div className="grid grid-cols-3 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px]">
+                          <div className="grid grid-cols-3 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px] tabular-nums">
                             <div className="min-w-0">
                               <p className="text-zinc-400">Monto</p>
                               <p className="text-zinc-100 font-medium truncate">
@@ -832,7 +832,7 @@ export default function Movimientos() {
                         )}
 
                         {meta.isFxPurchase && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px]">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px] tabular-nums">
                             <div className="min-w-0">
                               <p className="text-zinc-400">Acreditado</p>
                               <p className="text-emerald-400 font-medium truncate">
