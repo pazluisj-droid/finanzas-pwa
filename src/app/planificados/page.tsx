@@ -571,7 +571,7 @@ export default function Planificados() {
       <form
         onSubmit={handleSaveEditDebt}
         onClick={(e) => e.stopPropagation()}
-        className="ios-glass-modal w-full max-w-md rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain space-y-3 text-white"
+        className="ios-glass-modal app-soft-enter w-full max-w-md rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain space-y-3 text-white"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-medium">Editar deuda</h3>
@@ -610,53 +610,55 @@ export default function Planificados() {
           </button>
         </div>
 
-        <div>
-          <label className="block text-[11px] text-zinc-400 mb-1">Persona o entidad</label>
-          <input
-            type="text"
-            value={editDebtParty}
-            onChange={(e) => setEditDebtParty(e.target.value)}
-            required
-            className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[11px] text-zinc-400 mb-1">Concepto</label>
-          <input
-            type="text"
-            value={editDebtConcept}
-            onChange={(e) => setEditDebtConcept(e.target.value)}
-            required
-            className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="min-w-0">
-            <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+        <div key={editDebtDirection} className="app-tab-sweep space-y-3">
+          <div>
+            <label className="block text-[11px] text-zinc-400 mb-1">Persona o entidad</label>
             <input
               type="text"
-              inputMode="decimal"
-              value={editDebtAmountInput}
-              onChange={(e) => setEditDebtAmountInput(sanitizeDecimalInput(e.target.value))}
+              value={editDebtParty}
+              onChange={(e) => setEditDebtParty(e.target.value)}
               required
-              className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
+              className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
             />
           </div>
-          <div className="min-w-0">
-            <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
-            <select
-              value={editDebtCurrency}
-              onChange={(e) => setEditDebtCurrency(e.target.value as Currency)}
-              className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2 text-sm outline-none"
-            >
-              {ALL_CURRENCIES.map((curr) => (
-                <option key={curr} value={curr}>
-                  {curr}
-                </option>
-              ))}
-            </select>
+
+          <div>
+            <label className="block text-[11px] text-zinc-400 mb-1">Concepto</label>
+            <input
+              type="text"
+              value={editDebtConcept}
+              onChange={(e) => setEditDebtConcept(e.target.value)}
+              required
+              className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="min-w-0">
+              <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={editDebtAmountInput}
+                onChange={(e) => setEditDebtAmountInput(sanitizeDecimalInput(e.target.value))}
+                required
+                className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
+              />
+            </div>
+            <div className="min-w-0">
+              <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
+              <select
+                value={editDebtCurrency}
+                onChange={(e) => setEditDebtCurrency(e.target.value as Currency)}
+                className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2 text-sm outline-none"
+              >
+                {ALL_CURRENCIES.map((curr) => (
+                  <option key={curr} value={curr}>
+                    {curr}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -683,7 +685,7 @@ export default function Planificados() {
   return (
     <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div>
+        <div key={activeTab} className="app-tab-sweep">
           <h1 className="text-2xl font-light">
             {activeTab === 'planificados' ? 'Planificados' : 'Deudas'}
           </h1>
@@ -703,35 +705,156 @@ export default function Planificados() {
         />
       </div>
 
-      {activeTab === 'planificados' ? (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-            <div className="ios-glass-surface rounded-2xl p-4">
-              <p className="text-xs text-zinc-400">Pendiente planificado (ref. USD)</p>
-              <p className="text-xl mt-1">{formatMoney(totalPendingUsd, 'USD')}</p>
+      <div key={activeTab} className="app-tab-sweep">
+        {activeTab === 'planificados' ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+              <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
+                <p className="text-xs text-zinc-400">Pendiente planificado (ref. USD)</p>
+                <p className="text-xl mt-1">{formatMoney(totalPendingUsd, 'USD')}</p>
+              </div>
+              <div className="ios-glass-surface app-soft-enter rounded-2xl p-4">
+                <p className="text-xs text-zinc-400">Pendiente planificado (ref. BS)</p>
+                <p className="text-xl mt-1">{formatMoney(totalPendingBs, 'BS')}</p>
+              </div>
             </div>
-            <div className="ios-glass-surface rounded-2xl p-4">
-              <p className="text-xs text-zinc-400">Pendiente planificado (ref. BS)</p>
-              <p className="text-xl mt-1">{formatMoney(totalPendingBs, 'BS')}</p>
-            </div>
-          </div>
 
-          <form
-            onSubmit={handleCreate}
-            className="ios-glass-surface rounded-2xl p-4 mb-6 space-y-3"
-          >
-            <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
-              Nuevo gasto planificado
-            </p>
+            <form
+              onSubmit={handleCreate}
+              className="ios-glass-surface rounded-2xl p-4 mb-6 space-y-3"
+            >
+              <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
+                Nuevo gasto planificado
+              </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="min-w-0">
-                <label className="block text-[11px] text-zinc-400 mb-1">Sección</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as PlanningCategory)}
-                  className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="min-w-0">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Sección</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as PlanningCategory)}
+                    className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  >
+                    {PLANNING_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {showSubDropdown && (
+                  <div className="min-w-0 app-soft-enter">
+                    <label className="block text-[11px] text-zinc-400 mb-1">
+                      {category === 'Servicios básicos' ? 'Tipo de servicio' : 'Rubro de viaje'}
+                    </label>
+                    <select
+                      value={subItem}
+                      onChange={(e) => setSubItem(e.target.value)}
+                      className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                    >
+                      {currentSubOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className={showSubDropdown ? 'sm:col-span-2 min-w-0' : 'sm:col-span-2 lg:col-span-3 min-w-0'}>
+                  <label className="block text-[11px] text-zinc-400 mb-1">Detalle específico</label>
+                  <input
+                    type="text"
+                    placeholder="Escribe el detalle de este gasto..."
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    required
+                    className="w-full min-w-0 max-w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="min-w-0">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={amountInput}
+                    onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
+                    required
+                    className="w-full min-w-0 max-w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Moneda del plan</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value as Currency)}
+                    className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  >
+                    {ALL_CURRENCIES.map((curr) => (
+                      <option key={curr} value={curr}>
+                        {curr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="min-w-0">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Cuenta a descontar</label>
+                  <select
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name} ({normalizeCurrency(acc.currency)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="min-w-0 overflow-hidden">
+                  <label className="block text-[11px] text-zinc-400 mb-1">
+                    Fecha referencial (opcional)
+                  </label>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="block w-full min-w-0 max-w-full appearance-none bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none text-zinc-200"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={saving || accounts.length === 0}
+                  className="w-full sm:w-auto bg-white/95 text-zinc-950 rounded-xl px-6 py-2.5 text-sm font-medium disabled:opacity-50"
                 >
+                  {saving ? 'Guardando...' : '+ Agregar planificado'}
+                </button>
+              </div>
+            </form>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+              <div className="flex items-center gap-2">
+                <label htmlFor="cat-filter" className="text-xs text-zinc-400">
+                  Sección:
+                </label>
+                <select
+                  id="cat-filter"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="ios-glass-surface rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
+                >
+                  <option value="all">Todas las secciones</option>
                   {PLANNING_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
@@ -740,453 +863,338 @@ export default function Planificados() {
                 </select>
               </div>
 
-              {showSubDropdown && (
-                <div className="min-w-0">
-                  <label className="block text-[11px] text-zinc-400 mb-1">
-                    {category === 'Servicios básicos' ? 'Tipo de servicio' : 'Rubro de viaje'}
-                  </label>
+              <button
+                type="button"
+                onClick={() => setShowPaid(!showPaid)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors ${
+                  showPaid
+                    ? 'ios-glass-surface text-white border-white/25'
+                    : 'ios-glass-card text-zinc-400'
+                }`}
+              >
+                {showPaid ? 'Ocultar pagados' : 'Mostrar pagados'}
+              </button>
+            </div>
+
+            <div key={`${categoryFilter}-${String(showPaid)}`} className="app-tab-sweep">
+              {groupedByCategory.length === 0 ? (
+                <div className="ios-glass-card app-soft-enter rounded-2xl p-8 text-center text-zinc-400 text-sm">
+                  No hay gastos planificados en esta vista. Agrega uno arriba si quieres llevar ese control.
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {groupedByCategory.map((group) => (
+                    <section key={group.category} className="space-y-3">
+                      <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                        <h2 className="text-sm font-medium text-zinc-200">{group.category}</h2>
+                        <span className="text-xs text-zinc-400">
+                          {group.entries.length} {group.entries.length === 1 ? 'ítem' : 'ítems'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {group.entries.map((item) => {
+                          const acc = accountMap.get(item.account_id)
+                          const itemCurr = normalizeCurrency(item.currency)
+                          const accCurr = acc ? normalizeCurrency(acc.currency) : itemCurr
+                          const convertedPreview = convertCurrency(
+                            Number(item.amount),
+                            itemCurr,
+                            accCurr,
+                            rates
+                          )
+                          const needsConversion = acc && itemCurr !== accCurr
+
+                          return (
+                            <div
+                              key={item.id}
+                              className={`ios-glass-card app-soft-enter rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                                item.is_paid ? 'opacity-60' : ''
+                              }`}
+                            >
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="font-medium text-base">
+                                    {cleanDisplayTitle(item.title)}
+                                  </p>
+                                  {item.is_paid && (
+                                    <span className="text-[10px] font-medium bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-md">
+                                      Pagado
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-zinc-400">
+                                  Cuenta: {acc?.name || 'Cuenta eliminada'}
+                                  {item.due_date ? ` • Vence: ${formatDateDDMMYYYY(item.due_date)}` : ''}
+                                </p>
+                                {needsConversion && !item.is_paid && (
+                                  <p className="text-[11px] text-amber-300">
+                                    Se descontará aprox. {formatMoney(convertedPreview, accCurr)} en {acc.name}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2.5 self-end sm:self-center">
+                                <span className="text-base font-medium">
+                                  {formatMoney(Number(item.amount), itemCurr)}
+                                </span>
+
+                                {!item.is_paid && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMarkAsPaid(item)}
+                                    disabled={payingId === item.id}
+                                    className="bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-400/40 text-emerald-300 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50"
+                                  >
+                                    {payingId === item.id ? 'Pagando...' : 'Marcar pagado'}
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(item)}
+                                  className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1"
+                                  title="Eliminar planificado"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="ios-glass-surface app-soft-enter rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-zinc-400">Pendiente por cobrar (Me deben)</p>
                   <select
-                    value={subItem}
-                    onChange={(e) => setSubItem(e.target.value)}
-                    className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                    aria-label="Moneda total Me deben"
+                    value={meDebenDisplayCurrency}
+                    onChange={(e) => setMeDebenDisplayCurrency(e.target.value as Currency)}
+                    className="bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-xs text-zinc-100 outline-none"
                   >
-                    {currentSubOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
+                    {ALL_CURRENCIES.map((curr) => (
+                      <option key={curr} value={curr} className="bg-zinc-900">
+                        {curr}
                       </option>
                     ))}
                   </select>
                 </div>
-              )}
+                <p key={meDebenDisplayCurrency} className="app-tab-sweep text-xl text-emerald-400 font-medium">
+                  {formatMoney(pendingMeDebenConverted, meDebenDisplayCurrency)}
+                </p>
+              </div>
 
-              <div className={showSubDropdown ? 'sm:col-span-2 min-w-0' : 'sm:col-span-2 lg:col-span-3 min-w-0'}>
-                <label className="block text-[11px] text-zinc-400 mb-1">Detalle específico</label>
-                <input
-                  type="text"
-                  placeholder="Escribe el detalle de este gasto..."
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                  className="w-full min-w-0 max-w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
+              <div className="ios-glass-surface app-soft-enter rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-zinc-400">Pendiente por pagar (Debo)</p>
+                  <select
+                    aria-label="Moneda total Debo"
+                    value={deboDisplayCurrency}
+                    onChange={(e) => setDeboDisplayCurrency(e.target.value as Currency)}
+                    className="bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-xs text-zinc-100 outline-none"
+                  >
+                    {ALL_CURRENCIES.map((curr) => (
+                      <option key={curr} value={curr} className="bg-zinc-900">
+                        {curr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p key={deboDisplayCurrency} className="app-tab-sweep text-xl text-red-400 font-medium">
+                  {formatMoney(pendingYoDeboConverted, deboDisplayCurrency)}
+                </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="min-w-0">
-                <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
-                  required
-                  className="w-full min-w-0 max-w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-
-              <div className="min-w-0">
-                <label className="block text-[11px] text-zinc-400 mb-1">Moneda del plan</label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value as Currency)}
-                  className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                >
-                  {ALL_CURRENCIES.map((curr) => (
-                    <option key={curr} value={curr}>
-                      {curr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="min-w-0">
-                <label className="block text-[11px] text-zinc-400 mb-1">Cuenta a descontar</label>
-                <select
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                  className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                >
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({normalizeCurrency(acc.currency)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="min-w-0 overflow-hidden">
-                <label className="block text-[11px] text-zinc-400 mb-1">
-                  Fecha referencial (opcional)
-                </label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="block w-full min-w-0 max-w-full appearance-none bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none text-zinc-200"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="submit"
-                disabled={saving || accounts.length === 0}
-                className="w-full sm:w-auto bg-white/95 text-zinc-950 rounded-xl px-6 py-2.5 text-sm font-medium disabled:opacity-50"
-              >
-                {saving ? 'Guardando...' : '+ Agregar planificado'}
-              </button>
-            </div>
-          </form>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-            <div className="flex items-center gap-2">
-              <label htmlFor="cat-filter" className="text-xs text-zinc-400">
-                Sección:
-              </label>
-              <select
-                id="cat-filter"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="ios-glass-surface rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none"
-              >
-                <option value="all">Todas las secciones</option>
-                {PLANNING_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowPaid(!showPaid)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors ${
-                showPaid
-                  ? 'ios-glass-surface text-white border-white/25'
-                  : 'ios-glass-card text-zinc-400'
-              }`}
-            >
-              {showPaid ? 'Ocultar pagados' : 'Mostrar pagados'}
-            </button>
-          </div>
-
-          {groupedByCategory.length === 0 ? (
-            <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
-              No hay gastos planificados en esta vista. Agrega uno arriba si quieres llevar ese control.
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {groupedByCategory.map((group) => (
-                <section key={group.category} className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                    <h2 className="text-sm font-medium text-zinc-200">{group.category}</h2>
-                    <span className="text-xs text-zinc-400">
-                      {group.entries.length} {group.entries.length === 1 ? 'ítem' : 'ítems'}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    {group.entries.map((item) => {
-                      const acc = accountMap.get(item.account_id)
-                      const itemCurr = normalizeCurrency(item.currency)
-                      const accCurr = acc ? normalizeCurrency(acc.currency) : itemCurr
-                      const convertedPreview = convertCurrency(
-                        Number(item.amount),
-                        itemCurr,
-                        accCurr,
-                        rates
-                      )
-                      const needsConversion = acc && itemCurr !== accCurr
-
-                      return (
-                        <div
-                          key={item.id}
-                          className={`ios-glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                            item.is_paid ? 'opacity-60' : ''
-                          }`}
-                        >
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-medium text-base">
-                                {cleanDisplayTitle(item.title)}
-                              </p>
-                              {item.is_paid && (
-                                <span className="text-[10px] font-medium bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-md">
-                                  Pagado
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-zinc-400">
-                              Cuenta: {acc?.name || 'Cuenta eliminada'}
-                              {item.due_date ? ` • Vence: ${formatDateDDMMYYYY(item.due_date)}` : ''}
-                            </p>
-                            {needsConversion && !item.is_paid && (
-                              <p className="text-[11px] text-amber-300">
-                                Se descontará aprox. {formatMoney(convertedPreview, accCurr)} en {acc.name}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2.5 self-end sm:self-center">
-                            <span className="text-base font-medium">
-                              {formatMoney(Number(item.amount), itemCurr)}
-                            </span>
-
-                            {!item.is_paid && (
-                              <button
-                                type="button"
-                                onClick={() => handleMarkAsPaid(item)}
-                                disabled={payingId === item.id}
-                                className="bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-400/40 text-emerald-300 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50"
-                              >
-                                {payingId === item.id ? 'Pagando...' : 'Marcar pagado'}
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(item)}
-                              className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1"
-                              title="Eliminar planificado"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="ios-glass-surface rounded-2xl p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-zinc-400">Pendiente por cobrar (Me deben)</p>
-                <select
-                  aria-label="Moneda total Me deben"
-                  value={meDebenDisplayCurrency}
-                  onChange={(e) => setMeDebenDisplayCurrency(e.target.value as Currency)}
-                  className="bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-xs text-zinc-100 outline-none"
-                >
-                  {ALL_CURRENCIES.map((curr) => (
-                    <option key={curr} value={curr} className="bg-zinc-900">
-                      {curr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="text-xl text-emerald-400 font-medium">
-                {formatMoney(pendingMeDebenConverted, meDebenDisplayCurrency)}
-              </p>
-            </div>
-
-            <div className="ios-glass-surface rounded-2xl p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-zinc-400">Pendiente por pagar (Debo)</p>
-                <select
-                  aria-label="Moneda total Debo"
-                  value={deboDisplayCurrency}
-                  onChange={(e) => setDeboDisplayCurrency(e.target.value as Currency)}
-                  className="bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-xs text-zinc-100 outline-none"
-                >
-                  {ALL_CURRENCIES.map((curr) => (
-                    <option key={curr} value={curr} className="bg-zinc-900">
-                      {curr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="text-xl text-red-400 font-medium">
-                {formatMoney(pendingYoDeboConverted, deboDisplayCurrency)}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative grid grid-cols-2 bg-white/[0.07] border border-white/10 p-1 rounded-xl w-64">
-              <div
-                aria-hidden="true"
-                className="ios-pill-thumb absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm"
-                style={{ transform: `translateX(${debtSubTab === 'YO_DEBO' ? '100%' : '0%'})` }}
-              />
-              <button
-                type="button"
-                onClick={() => setDebtSubTab('ME_DEBEN')}
-                className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  debtSubTab === 'ME_DEBEN' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
-                }`}
-              >
-                Me deben
-              </button>
-              <button
-                type="button"
-                onClick={() => setDebtSubTab('YO_DEBO')}
-                className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  debtSubTab === 'YO_DEBO' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
-                }`}
-              >
-                Debo
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowSettledDebts(!showSettledDebts)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors ${
-                showSettledDebts
-                  ? 'ios-glass-surface text-white border-white/25'
-                  : 'ios-glass-card text-zinc-400'
-              }`}
-            >
-              {showSettledDebts ? 'Ocultar saldados' : 'Mostrar saldados'}
-            </button>
-          </div>
-
-          <form
-            onSubmit={handleCreateDebt}
-            className="ios-glass-surface rounded-2xl p-4 space-y-3"
-          >
-            <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
-              {debtSubTab === 'ME_DEBEN' ? 'Registrar que me deben' : 'Registrar que debo'}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <input
-                type="text"
-                placeholder={debtSubTab === 'ME_DEBEN' ? '¿Quién te debe?' : '¿A quién le debes?'}
-                value={debtParty}
-                onChange={(e) => setDebtParty(e.target.value)}
-                required
-                className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-              <input
-                type="text"
-                placeholder="Concepto (ej. Almuerzo, préstamo)"
-                value={debtConcept}
-                onChange={(e) => setDebtConcept(e.target.value)}
-                required
-                className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="Monto (ej. 25,50)"
-                value={debtAmountInput}
-                onChange={(e) => setDebtAmountInput(sanitizeDecimalInput(e.target.value))}
-                required
-                className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-              <select
-                value={debtCurrency}
-                onChange={(e) => setDebtCurrency(e.target.value as Currency)}
-                className="bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              >
-                {ALL_CURRENCIES.map((curr) => (
-                  <option key={curr} value={curr}>
-                    {curr}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={debtSaving}
-                className="w-full sm:w-auto bg-white/95 text-zinc-950 rounded-xl px-6 py-2.5 text-sm font-medium disabled:opacity-50"
-              >
-                {debtSaving ? 'Guardando...' : '+ Guardar deuda'}
-              </button>
-            </div>
-          </form>
-
-          {visibleDebts.length === 0 ? (
-            <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
-              No hay registros en {debtSubTab === 'ME_DEBEN' ? 'Me deben' : 'Debo'}.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {visibleDebts.map((debt) => (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative grid grid-cols-2 bg-white/[0.07] border border-white/10 p-1 rounded-xl w-64">
                 <div
-                  key={debt.id}
-                  className={`ios-glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    debt.settled ? 'opacity-60' : ''
+                  aria-hidden="true"
+                  className="ios-pill-thumb absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm"
+                  style={{ transform: `translateX(${debtSubTab === 'YO_DEBO' ? '100%' : '0%'})` }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setDebtSubTab('ME_DEBEN')}
+                  className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    debtSubTab === 'ME_DEBEN' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
                   }`}
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium text-base">{debt.party}</p>
-                      <span
-                        className={`text-[10px] font-medium px-2 py-0.5 rounded-md border ${
-                          debt.direction === 'ME_DEBEN'
-                            ? 'bg-emerald-400/15 text-emerald-300 border-emerald-400/30'
-                            : 'bg-red-400/15 text-red-300 border-red-400/30'
-                        }`}
-                      >
-                        {debt.direction === 'ME_DEBEN' ? 'Me deben' : 'Debo'}
-                      </span>
-                      {debt.settled && (
-                        <span className="text-[10px] font-medium bg-zinc-500/20 text-zinc-300 border border-zinc-400/30 px-2 py-0.5 rounded-md">
-                          Saldada
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-zinc-400">
-                      {debt.concept} • {getDebtDateLabel(debt)}
-                    </p>
-                  </div>
+                  Me deben
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDebtSubTab('YO_DEBO')}
+                  className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    debtSubTab === 'YO_DEBO' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  Debo
+                </button>
+              </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center">
-                    <span
-                      className={`text-base font-medium ${
-                        debt.direction === 'ME_DEBEN' ? 'text-emerald-400' : 'text-red-400'
+              <button
+                type="button"
+                onClick={() => setShowSettledDebts(!showSettledDebts)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors ${
+                  showSettledDebts
+                    ? 'ios-glass-surface text-white border-white/25'
+                    : 'ios-glass-card text-zinc-400'
+                }`}
+              >
+                {showSettledDebts ? 'Ocultar saldados' : 'Mostrar saldados'}
+              </button>
+            </div>
+
+            <div key={`${debtSubTab}-${String(showSettledDebts)}`} className="app-tab-sweep space-y-6">
+              <form
+                onSubmit={handleCreateDebt}
+                className="ios-glass-surface rounded-2xl p-4 space-y-3"
+              >
+                <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
+                  {debtSubTab === 'ME_DEBEN' ? 'Registrar que me deben' : 'Registrar que debo'}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <input
+                    type="text"
+                    placeholder={debtSubTab === 'ME_DEBEN' ? '¿Quién te debe?' : '¿A quién le debes?'}
+                    value={debtParty}
+                    onChange={(e) => setDebtParty(e.target.value)}
+                    required
+                    className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Concepto (ej. Almuerzo, préstamo)"
+                    value={debtConcept}
+                    onChange={(e) => setDebtConcept(e.target.value)}
+                    required
+                    className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Monto (ej. 25,50)"
+                    value={debtAmountInput}
+                    onChange={(e) => setDebtAmountInput(sanitizeDecimalInput(e.target.value))}
+                    required
+                    className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  />
+                  <select
+                    value={debtCurrency}
+                    onChange={(e) => setDebtCurrency(e.target.value as Currency)}
+                    className="bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  >
+                    {ALL_CURRENCIES.map((curr) => (
+                      <option key={curr} value={curr}>
+                        {curr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={debtSaving}
+                    className="w-full sm:w-auto bg-white/95 text-zinc-950 rounded-xl px-6 py-2.5 text-sm font-medium disabled:opacity-50"
+                  >
+                    {debtSaving ? 'Guardando...' : '+ Guardar deuda'}
+                  </button>
+                </div>
+              </form>
+
+              {visibleDebts.length === 0 ? (
+                <div className="ios-glass-card app-soft-enter rounded-2xl p-8 text-center text-zinc-400 text-sm">
+                  No hay registros en {debtSubTab === 'ME_DEBEN' ? 'Me deben' : 'Debo'}.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {visibleDebts.map((debt) => (
+                    <div
+                      key={debt.id}
+                      className={`ios-glass-card app-soft-enter rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        debt.settled ? 'opacity-60' : ''
                       }`}
                     >
-                      {formatMoney(debt.amount, debt.currency)}
-                    </span>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium text-base">{debt.party}</p>
+                          <span
+                            className={`text-[10px] font-medium px-2 py-0.5 rounded-md border ${
+                              debt.direction === 'ME_DEBEN'
+                                ? 'bg-emerald-400/15 text-emerald-300 border-emerald-400/30'
+                                : 'bg-red-400/15 text-red-300 border-red-400/30'
+                            }`}
+                          >
+                            {debt.direction === 'ME_DEBEN' ? 'Me deben' : 'Debo'}
+                          </span>
+                          {debt.settled && (
+                            <span className="text-[10px] font-medium bg-zinc-500/20 text-zinc-300 border border-zinc-400/30 px-2 py-0.5 rounded-md">
+                              Saldada
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-zinc-400">
+                          {debt.concept} • {getDebtDateLabel(debt)}
+                        </p>
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => openEditDebtModal(debt)}
-                      disabled={debtBusyId === debt.id}
-                      className="text-xs bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 px-2.5 py-1.5 rounded-xl transition-colors disabled:opacity-50"
-                    >
-                      Editar
-                    </button>
+                      <div className="flex items-center gap-2 self-end sm:self-center">
+                        <span
+                          className={`text-base font-medium ${
+                            debt.direction === 'ME_DEBEN' ? 'text-emerald-400' : 'text-red-400'
+                          }`}
+                        >
+                          {formatMoney(debt.amount, debt.currency)}
+                        </span>
 
-                    <button
-                      type="button"
-                      onClick={() => handleToggleDebtSettled(debt.id)}
-                      disabled={debtBusyId === debt.id}
-                      className="bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50"
-                    >
-                      {debt.settled ? 'Reabrir' : 'Marcar saldada'}
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditDebtModal(debt)}
+                          disabled={debtBusyId === debt.id}
+                          className="text-xs bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 px-2.5 py-1.5 rounded-xl transition-colors disabled:opacity-50"
+                        >
+                          Editar
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDebt(debt.id)}
-                      disabled={debtBusyId === debt.id}
-                      className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1 disabled:opacity-50"
-                      title="Eliminar deuda"
-                    >
-                      ✕
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDebtSettled(debt.id)}
+                          disabled={debtBusyId === debt.id}
+                          className="bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50"
+                        >
+                          {debt.settled ? 'Reabrir' : 'Marcar saldada'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDebt(debt.id)}
+                          disabled={debtBusyId === debt.id}
+                          className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1 disabled:opacity-50"
+                          title="Eliminar deuda"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       <QuickAdd accounts={accounts} onSaved={loadData} />
       {mounted && editDebtModalNode ? createPortal(editDebtModalNode, document.body) : null}

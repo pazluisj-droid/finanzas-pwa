@@ -373,7 +373,7 @@ export default function Cuentas() {
         <form
           onSubmit={handleTransfer}
           onClick={(e) => e.stopPropagation()}
-          className="ios-glass-modal w-full max-w-lg rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain border-sky-400/35 space-y-3.5 text-white"
+          className="ios-glass-modal app-soft-enter w-full max-w-lg rounded-3xl p-5 max-h-[88dvh] overflow-y-auto overscroll-contain border-sky-400/35 space-y-3.5 text-white"
         >
           <div className="flex items-center justify-between">
             <p className="text-xs text-sky-300 font-medium uppercase tracking-wider">
@@ -408,7 +408,7 @@ export default function Cuentas() {
             </div>
 
             {isPagoMovil && (
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="grid grid-cols-2 gap-2 pt-1 app-soft-enter">
                 <button
                   type="button"
                   onClick={() => setPmKind('P2P')}
@@ -522,7 +522,10 @@ export default function Cuentas() {
           </div>
 
           {selectedOriginAcc && selectedDestAcc && previewSend > 0 && (
-            <div className="bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1">
+            <div
+              key={`${fromAccId}-${toAccId}-${String(isPagoMovil)}-${pmKind}`}
+              className="app-tab-sweep bg-white/[0.04] border border-white/10 rounded-xl p-3 text-xs space-y-1"
+            >
               <p className="text-zinc-400">
                 Sale:{' '}
                 <span className="text-red-400 font-medium">
@@ -578,7 +581,7 @@ export default function Cuentas() {
           {ALL_CURRENCIES.map((curr) => (
             <div
               key={curr}
-              className="ios-glass-card rounded-2xl px-3.5 py-3"
+              className="ios-glass-card app-soft-enter rounded-2xl px-3.5 py-3"
             >
               <p className="text-[11px] text-zinc-400">Total {curr}</p>
               <p className="text-sm md:text-base font-medium text-zinc-100 mt-0.5">
@@ -594,7 +597,7 @@ export default function Cuentas() {
                 setTransferDate(getClientTodayIsoDate())
                 setShowTransfer(true)
               }}
-              className="ios-glass-surface hover:bg-white/15 border-sky-400/35 rounded-2xl px-3.5 py-3 flex flex-col items-start justify-center text-left transition-colors"
+              className="ios-glass-surface app-soft-enter hover:bg-white/15 border-sky-400/35 rounded-2xl px-3.5 py-3 flex flex-col items-start justify-center text-left transition-colors"
             >
               <span className="text-xs font-medium text-sky-300">⇄ Transferir</span>
               <span className="text-[11px] text-zinc-400 mt-0.5">Entre cuentas propias</span>
@@ -679,7 +682,7 @@ export default function Cuentas() {
 
       {/* Lista de cuentas */}
       {accounts.length === 0 ? (
-        <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
+        <div className="ios-glass-card app-soft-enter rounded-2xl p-8 text-center text-zinc-400 text-sm">
           Aún no tienes cuentas creadas. Agrega la primera arriba para ver tu patrimonio en Inicio.
         </div>
       ) : (
@@ -691,7 +694,7 @@ export default function Cuentas() {
             return (
               <div
                 key={acc.id}
-                className="ios-glass-card rounded-2xl p-4 flex items-center justify-between gap-3"
+                className="ios-glass-card app-soft-enter rounded-2xl p-4 flex items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="shrink-0 mt-0.5">
@@ -710,7 +713,7 @@ export default function Cuentas() {
                     </div>
 
                     {editingId === acc.id ? (
-                      <div className="flex items-center gap-2 mt-2">
+                      <div className="flex items-center gap-2 mt-2 app-soft-enter">
                         <input
                           type="text"
                           inputMode="decimal"
