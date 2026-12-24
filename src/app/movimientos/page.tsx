@@ -756,14 +756,20 @@ export default function Movimientos() {
                               <span>•</span>
                               <span>{formatDateDDMMYYYY(tx.date)}</span>
                               {meta.isPagoMovil && (
-                                <span className="font-medium bg-amber-400/15 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded">
-                                  PM {meta.pmKind} · {meta.feePctLabel}
-                                </span>
+                                <>
+                                  <span>•</span>
+                                  <span className="inline-flex items-center font-medium bg-amber-400/15 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded">
+                                    Pago Móvil {meta.pmKind}
+                                  </span>
+                                </>
                               )}
                               {meta.isFxPurchase && (
-                                <span className="font-medium bg-sky-400/15 text-sky-300 border border-sky-400/30 px-1.5 py-0.5 rounded">
-                                  {fxInfo.label} · {fxInfo.pct}
-                                </span>
+                                <>
+                                  <span>•</span>
+                                  <span className="inline-flex items-center font-medium bg-sky-400/15 text-sky-300 border border-sky-400/30 px-1.5 py-0.5 rounded">
+                                    {fxInfo.label} · {fxInfo.pct}
+                                  </span>
+                                </>
                               )}
                             </div>
                           </div>
