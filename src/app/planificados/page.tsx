@@ -118,6 +118,12 @@ function formatDateDDMMYYYY(rawDate: string | null): string {
   return rawDate
 }
 
+function getDebtDateLabel(debt: DebtItem): string {
+  const record = debt as DebtItem & { created_at?: string; updated_at?: string }
+  const raw = record.created_at ?? record.updated_at ?? ''
+  return raw ? formatDateDDMMYYYY(raw) : 'Sin fecha'
+}
+
 export default function Planificados() {
   const router = useRouter()
   const [mounted, setMounted] = useState(false)
@@ -129,7 +135,6 @@ export default function Planificados() {
   const [saving, setSaving] = useState(false)
   const [payingId, setPayingId] = useState<string | null>(null)
 
-  // Formulario nuevo planificado
   const [category, setCategory] = useState<PlanningCategory>('Internet')
   const [subItem, setSubItem] = useState<string>('Luz')
   const [title, setTitle] = useState('')
@@ -138,11 +143,9 @@ export default function Planificados() {
   const [accountId, setAccountId] = useState('')
   const [dueDate, setDueDate] = useState('')
 
-  // Filtros de planificados
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [showPaid, setShowPaid] = useState(false)
 
-  // Estado de Deudas (Me deben / Debo) sincronizado en Supabase
   const [debts, setDebts] = useState<DebtItem[]>([])
   const [debtSubTab, setDebtSubTab] = useState<DebtDirection>('ME_DEBEN')
   const [meDebenDisplayCurrency, setMeDebenDisplayCurrency] = useState<Currency>('USD')
@@ -155,7 +158,6 @@ export default function Planificados() {
   const [debtSaving, setDebtSaving] = useState(false)
   const [debtBusyId, setDebtBusyId] = useState<string | null>(null)
 
-  // Modal de edición de deuda
   const [editingDebt, setEditingDebt] = useState<DebtItem | null>(null)
   const [editDebtDirection, setEditDebtDirection] = useState<DebtDirection>('ME_DEBEN')
   const [editDebtParty, setEditDebtParty] = useState('')
@@ -631,7 +633,7 @@ export default function Planificados() {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
             <input
               type="text"
@@ -639,15 +641,15 @@ export default function Planificados() {
               value={editDebtAmountInput}
               onChange={(e) => setEditDebtAmountInput(sanitizeDecimalInput(e.target.value))}
               required
-              className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
+              className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2 text-sm outline-none"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
             <select
               value={editDebtCurrency}
               onChange={(e) => setEditDebtCurrency(e.target.value as Currency)}
-              className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2 text-sm outline-none"
+              className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2 text-sm outline-none"
             >
               {ALL_CURRENCIES.map((curr) => (
                 <option key={curr} value={curr}>
@@ -723,12 +725,12 @@ export default function Planificados() {
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Sección</label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as PlanningCategory)}
-                  className="w-full bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 >
                   {PLANNING_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -739,14 +741,14 @@ export default function Planificados() {
               </div>
 
               {showSubDropdown && (
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] text-zinc-400 mb-1">
                     {category === 'Servicios básicos' ? 'Tipo de servicio' : 'Rubro de viaje'}
                   </label>
                   <select
                     value={subItem}
                     onChange={(e) => setSubItem(e.target.value)}
-                    className="w-full bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                    className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                   >
                     {currentSubOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -757,7 +759,7 @@ export default function Planificados() {
                 </div>
               )}
 
-              <div className={showSubDropdown ? 'sm:col-span-2' : 'sm:col-span-2 lg:col-span-3'}>
+              <div className={showSubDropdown ? 'sm:col-span-2 min-w-0' : 'sm:col-span-2 lg:col-span-3 min-w-0'}>
                 <label className="block text-[11px] text-zinc-400 mb-1">Detalle específico</label>
                 <input
                   type="text"
@@ -765,13 +767,13 @@ export default function Planificados() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 max-w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
                 <input
                   type="text"
@@ -780,16 +782,16 @@ export default function Planificados() {
                   value={amountInput}
                   onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
                   required
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 max-w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Moneda del plan</label>
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value as Currency)}
-                  className="w-full bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 >
                   {ALL_CURRENCIES.map((curr) => (
                     <option key={curr} value={curr}>
@@ -799,12 +801,12 @@ export default function Planificados() {
                 </select>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Cuenta a descontar</label>
                 <select
                   value={accountId}
                   onChange={(e) => setAccountId(e.target.value)}
-                  className="w-full bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 >
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
@@ -814,7 +816,7 @@ export default function Planificados() {
                 </select>
               </div>
 
-              <div>
+              <div className="min-w-0 overflow-hidden">
                 <label className="block text-[11px] text-zinc-400 mb-1">
                   Fecha referencial (opcional)
                 </label>
@@ -822,7 +824,7 @@ export default function Planificados() {
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none text-zinc-200"
+                  className="block w-full min-w-0 max-w-full appearance-none bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none text-zinc-200"
                 />
               </div>
             </div>
@@ -917,28 +919,19 @@ export default function Planificados() {
                                 </span>
                               )}
                             </div>
-
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-                              <span>Cuenta: {acc?.name || 'Cuenta no disponible'}</span>
-                              {item.due_date && (
-                                <>
-                                  <span>•</span>
-                                  <span>Ref. fecha: {formatDateDDMMYYYY(item.due_date)}</span>
-                                </>
-                              )}
-                              {needsConversion && !item.is_paid && (
-                                <>
-                                  <span>•</span>
-                                  <span className="text-sky-300">
-                                    Desc. aprox. en {accCurr}: {formatMoney(convertedPreview, accCurr)}
-                                  </span>
-                                </>
-                              )}
-                            </div>
+                            <p className="text-xs text-zinc-400">
+                              Cuenta: {acc?.name || 'Cuenta eliminada'}
+                              {item.due_date ? ` • Vence: ${formatDateDDMMYYYY(item.due_date)}` : ''}
+                            </p>
+                            {needsConversion && !item.is_paid && (
+                              <p className="text-[11px] text-amber-300">
+                                Se descontará aprox. {formatMoney(convertedPreview, accCurr)} en {acc.name}
+                              </p>
+                            )}
                           </div>
 
-                          <div className="flex items-center justify-between sm:justify-end gap-3">
-                            <span className="text-base font-medium text-zinc-100">
+                          <div className="flex items-center gap-2.5 self-end sm:self-center">
+                            <span className="text-base font-medium">
                               {formatMoney(Number(item.amount), itemCurr)}
                             </span>
 
@@ -947,7 +940,7 @@ export default function Planificados() {
                                 type="button"
                                 onClick={() => handleMarkAsPaid(item)}
                                 disabled={payingId === item.id}
-                                className="bg-emerald-400 text-zinc-950 hover:bg-emerald-300 text-xs font-medium px-3.5 py-2 rounded-xl transition-colors disabled:opacity-50"
+                                className="bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-400/40 text-emerald-300 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50"
                               >
                                 {payingId === item.id ? 'Pagando...' : 'Marcar pagado'}
                               </button>
@@ -957,7 +950,7 @@ export default function Planificados() {
                               type="button"
                               onClick={() => handleDelete(item)}
                               className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1"
-                              title="Eliminar"
+                              title="Eliminar planificado"
                             >
                               ✕
                             </button>
@@ -972,140 +965,139 @@ export default function Planificados() {
           )}
         </>
       ) : (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-            <div className="ios-glass-surface rounded-2xl p-4">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="ios-glass-surface rounded-2xl p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-emerald-300">Me deben (pendiente)</p>
+                <p className="text-xs text-zinc-400">Pendiente por cobrar (Me deben)</p>
                 <select
-                  aria-label="Moneda de visualización Me deben"
+                  aria-label="Moneda total Me deben"
                   value={meDebenDisplayCurrency}
                   onChange={(e) => setMeDebenDisplayCurrency(e.target.value as Currency)}
-                  className="bg-[#1a1d26] border border-white/15 rounded-lg px-2 py-1 text-[11px] text-zinc-200 outline-none"
+                  className="bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-xs text-zinc-100 outline-none"
                 >
                   {ALL_CURRENCIES.map((curr) => (
-                    <option key={curr} value={curr}>
+                    <option key={curr} value={curr} className="bg-zinc-900">
                       {curr}
                     </option>
                   ))}
                 </select>
               </div>
-              <p className="text-xl mt-1.5 text-emerald-300 font-medium">
+              <p className="text-xl text-emerald-400 font-medium">
                 {formatMoney(pendingMeDebenConverted, meDebenDisplayCurrency)}
               </p>
             </div>
 
-            <div className="ios-glass-surface rounded-2xl p-4">
+            <div className="ios-glass-surface rounded-2xl p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-red-300">Debo (pendiente)</p>
+                <p className="text-xs text-zinc-400">Pendiente por pagar (Debo)</p>
                 <select
-                  aria-label="Moneda de visualización Debo"
+                  aria-label="Moneda total Debo"
                   value={deboDisplayCurrency}
                   onChange={(e) => setDeboDisplayCurrency(e.target.value as Currency)}
-                  className="bg-[#1a1d26] border border-white/15 rounded-lg px-2 py-1 text-[11px] text-zinc-200 outline-none"
+                  className="bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-xs text-zinc-100 outline-none"
                 >
                   {ALL_CURRENCIES.map((curr) => (
-                    <option key={curr} value={curr}>
+                    <option key={curr} value={curr} className="bg-zinc-900">
                       {curr}
                     </option>
                   ))}
                 </select>
               </div>
-              <p className="text-xl mt-1.5 text-red-300 font-medium">
+              <p className="text-xl text-red-400 font-medium">
                 {formatMoney(pendingYoDeboConverted, deboDisplayCurrency)}
               </p>
             </div>
           </div>
 
-          <div className="relative grid grid-cols-2 bg-white/[0.07] border border-white/10 p-1 rounded-2xl mb-4 max-w-md">
-            <div
-              aria-hidden="true"
-              className="ios-pill-thumb absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-xl bg-white/95 shadow-sm"
-              style={{ transform: `translateX(${debtSubTab === 'YO_DEBO' ? '100%' : '0%'})` }}
-            />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative grid grid-cols-2 bg-white/[0.07] border border-white/10 p-1 rounded-xl w-64">
+              <div
+                aria-hidden="true"
+                className="ios-pill-thumb absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm"
+                style={{ transform: `translateX(${debtSubTab === 'YO_DEBO' ? '100%' : '0%'})` }}
+              />
+              <button
+                type="button"
+                onClick={() => setDebtSubTab('ME_DEBEN')}
+                className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  debtSubTab === 'ME_DEBEN' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
+                }`}
+              >
+                Me deben
+              </button>
+              <button
+                type="button"
+                onClick={() => setDebtSubTab('YO_DEBO')}
+                className={`relative z-10 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  debtSubTab === 'YO_DEBO' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
+                }`}
+              >
+                Debo
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setDebtSubTab('ME_DEBEN')}
-              className={`relative z-10 py-2 rounded-xl text-sm font-medium transition-colors ${
-                debtSubTab === 'ME_DEBEN' ? 'text-emerald-700' : 'text-white/80 hover:text-white'
+              onClick={() => setShowSettledDebts(!showSettledDebts)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors ${
+                showSettledDebts
+                  ? 'ios-glass-surface text-white border-white/25'
+                  : 'ios-glass-card text-zinc-400'
               }`}
             >
-              Me deben
-            </button>
-            <button
-              type="button"
-              onClick={() => setDebtSubTab('YO_DEBO')}
-              className={`relative z-10 py-2 rounded-xl text-sm font-medium transition-colors ${
-                debtSubTab === 'YO_DEBO' ? 'text-red-600' : 'text-white/80 hover:text-white'
-              }`}
-            >
-              Debo
+              {showSettledDebts ? 'Ocultar saldados' : 'Mostrar saldados'}
             </button>
           </div>
 
           <form
             onSubmit={handleCreateDebt}
-            className="ios-glass-surface rounded-2xl p-4 mb-6 space-y-3"
+            className="ios-glass-surface rounded-2xl p-4 space-y-3"
           >
             <p className="text-xs text-zinc-400 font-medium uppercase tracking-wider">
               {debtSubTab === 'ME_DEBEN' ? 'Registrar que me deben' : 'Registrar que debo'}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Persona o entidad</label>
-                <input
-                  type="text"
-                  placeholder={debtSubTab === 'ME_DEBEN' ? 'Ej. Carlos, mamá...' : 'Ej. Banco, amigo...'}
-                  value={debtParty}
-                  onChange={(e) => setDebtParty(e.target.value)}
-                  required
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Concepto</label>
-                <input
-                  type="text"
-                  placeholder="Ej. Almuerzo, préstamo..."
-                  value={debtConcept}
-                  onChange={(e) => setDebtConcept(e.target.value)}
-                  required
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Monto</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={debtAmountInput}
-                  onChange={(e) => setDebtAmountInput(sanitizeDecimalInput(e.target.value))}
-                  required
-                  className="w-full bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Moneda</label>
-                <select
-                  value={debtCurrency}
-                  onChange={(e) => setDebtCurrency(e.target.value as Currency)}
-                  className="w-full bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                >
-                  {ALL_CURRENCIES.map((curr) => (
-                    <option key={curr} value={curr}>
-                      {curr}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <input
+                type="text"
+                placeholder={debtSubTab === 'ME_DEBEN' ? '¿Quién te debe?' : '¿A quién le debes?'}
+                value={debtParty}
+                onChange={(e) => setDebtParty(e.target.value)}
+                required
+                className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+              <input
+                type="text"
+                placeholder="Concepto (ej. Almuerzo, préstamo)"
+                value={debtConcept}
+                onChange={(e) => setDebtConcept(e.target.value)}
+                required
+                className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="Monto (ej. 25,50)"
+                value={debtAmountInput}
+                onChange={(e) => setDebtAmountInput(sanitizeDecimalInput(e.target.value))}
+                required
+                className="bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              />
+              <select
+                value={debtCurrency}
+                onChange={(e) => setDebtCurrency(e.target.value as Currency)}
+                className="bg-[#1a1d26] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+              >
+                {ALL_CURRENCIES.map((curr) => (
+                  <option key={curr} value={curr}>
+                    {curr}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={debtSaving}
@@ -1116,26 +1108,9 @@ export default function Planificados() {
             </div>
           </form>
 
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-medium text-zinc-200">
-              {debtSubTab === 'ME_DEBEN' ? 'Listado: Me deben' : 'Listado: Debo'}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setShowSettledDebts(!showSettledDebts)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors ${
-                showSettledDebts
-                  ? 'ios-glass-surface text-white border-white/25'
-                  : 'ios-glass-card text-zinc-400'
-              }`}
-            >
-              {showSettledDebts ? 'Ocultar saldadas' : 'Mostrar saldadas'}
-            </button>
-          </div>
-
           {visibleDebts.length === 0 ? (
             <div className="ios-glass-card rounded-2xl p-8 text-center text-zinc-400 text-sm">
-              No hay deudas pendientes en esta pestaña.
+              No hay registros en {debtSubTab === 'ME_DEBEN' ? 'Me deben' : 'Debo'}.
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1149,16 +1124,27 @@ export default function Planificados() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-medium text-base">{debt.party}</p>
+                      <span
+                        className={`text-[10px] font-medium px-2 py-0.5 rounded-md border ${
+                          debt.direction === 'ME_DEBEN'
+                            ? 'bg-emerald-400/15 text-emerald-300 border-emerald-400/30'
+                            : 'bg-red-400/15 text-red-300 border-red-400/30'
+                        }`}
+                      >
+                        {debt.direction === 'ME_DEBEN' ? 'Me deben' : 'Debo'}
+                      </span>
                       {debt.settled && (
-                        <span className="text-[10px] font-medium bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-md">
+                        <span className="text-[10px] font-medium bg-zinc-500/20 text-zinc-300 border border-zinc-400/30 px-2 py-0.5 rounded-md">
                           Saldada
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-zinc-400">{debt.concept}</p>
+                    <p className="text-xs text-zinc-400">
+                      {debt.concept} • {getDebtDateLabel(debt)}
+                    </p>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-3">
+                  <div className="flex items-center gap-2 self-end sm:self-center">
                     <span
                       className={`text-base font-medium ${
                         debt.direction === 'ME_DEBEN' ? 'text-emerald-400' : 'text-red-400'
@@ -1171,7 +1157,7 @@ export default function Planificados() {
                       type="button"
                       onClick={() => openEditDebtModal(debt)}
                       disabled={debtBusyId === debt.id}
-                      className="bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50"
+                      className="text-xs bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 px-2.5 py-1.5 rounded-xl transition-colors disabled:opacity-50"
                     >
                       Editar
                     </button>
@@ -1180,17 +1166,9 @@ export default function Planificados() {
                       type="button"
                       onClick={() => handleToggleDebtSettled(debt.id)}
                       disabled={debtBusyId === debt.id}
-                      className={`text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50 ${
-                        debt.settled
-                          ? 'bg-white/[0.06] text-zinc-300 border border-white/10'
-                          : 'bg-emerald-400 text-zinc-950 hover:bg-emerald-300'
-                      }`}
+                      className="bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 text-xs font-medium px-3 py-1.5 rounded-xl transition-colors disabled:opacity-50"
                     >
-                      {debtBusyId === debt.id
-                        ? 'Guardando...'
-                        : debt.settled
-                          ? 'Reabrir'
-                          : 'Marcar saldada'}
+                      {debt.settled ? 'Reabrir' : 'Marcar saldada'}
                     </button>
 
                     <button
@@ -1198,7 +1176,7 @@ export default function Planificados() {
                       onClick={() => handleDeleteDebt(debt.id)}
                       disabled={debtBusyId === debt.id}
                       className="text-xs text-zinc-400 hover:text-red-400 px-2 py-1 disabled:opacity-50"
-                      title="Eliminar"
+                      title="Eliminar deuda"
                     >
                       ✕
                     </button>
@@ -1207,7 +1185,7 @@ export default function Planificados() {
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
       <QuickAdd accounts={accounts} onSaved={loadData} />

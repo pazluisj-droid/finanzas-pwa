@@ -60,6 +60,7 @@ const FX_FEE_RATES: Record<FxPurchaseKind, number> = {
 const TX_TABS: TxTab[] = ['gasto', 'ingreso', 'divisas']
 
 function getTodayIsoDate(): string {
+  if (typeof window === 'undefined') return ''
   const now = new Date()
   const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
@@ -133,7 +134,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [amountInput, setAmountInput] = useState('')
-  const [txDate, setTxDate] = useState<string>(getTodayIsoDate)
+  const [txDate, setTxDate] = useState<string>('')
   const [selectedAccountId, setSelectedAccountId] = useState('')
   const [txType, setTxType] = useState<TxTab>('gasto')
   const [isPagoMovil, setIsPagoMovil] = useState(false)
@@ -163,16 +164,20 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   useEffect(() => {
     setMounted(true)
+    setTxDate(getTodayIsoDate())
   }, [])
 
   useEffect(() => {
     if (!open) return
+    if (!txDate) {
+      setTxDate(getTodayIsoDate())
+    }
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prevOverflow
     }
-  }, [open])
+  }, [open, txDate])
 
   useEffect(() => {
     if (!open) {
@@ -461,18 +466,18 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               ))}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Monto a comprar ({dstCurrLabel})</label>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={fxUsdInput}
                   onChange={(e) => setFxUsdInput(formatThousandsWithComma(e.target.value))}
-                  className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-[11px] text-zinc-400">Tasa (BS por {dstCurrLabel})</label>
                   <button
@@ -495,15 +500,15 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                     fxRateEditedRef.current = true
                     setFxRateInput(formatThousandsWithComma(e.target.value))
                   }}
-                  className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Debitar BS desde cuenta:</label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   {srcAccountObj && (
                     <div className="shrink-0">
                       <InstitutionLogo name={stripAccountRolePrefix(srcAccountObj.name)} size="sm" />
@@ -512,19 +517,19 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                   <select
                     value={sourceAccountId}
                     onChange={(e) => setSourceAccountId(e.target.value)}
-                    className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                    className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
                   >
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
-                        {acc.name} ({normalizeCurrency(acc.currency)})
+                        {stripAccountRolePrefix(acc.name)} ({normalizeCurrency(acc.currency)})
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Sumar divisa en cuenta:</label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   {dstAccountObj && (
                     <div className="shrink-0">
                       <InstitutionLogo name={stripAccountRolePrefix(dstAccountObj.name)} size="sm" />
@@ -536,11 +541,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                       fxRateEditedRef.current = false
                       setDestAccountId(e.target.value)
                     }}
-                    className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
+                    className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3 py-2.5 text-sm outline-none"
                   >
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
-                        {acc.name} ({normalizeCurrency(acc.currency)})
+                        {stripAccountRolePrefix(acc.name)} ({normalizeCurrency(acc.currency)})
                       </option>
                     ))}
                   </select>
@@ -549,23 +554,23 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
+              <div className="min-w-0 overflow-hidden">
                 <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
                 <input
                   type="date"
                   value={txDate}
                   onChange={(e) => setTxDate(e.target.value || getTodayIsoDate())}
-                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="block w-full min-w-0 max-w-full appearance-none bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Nota opcional</label>
                 <input
                   type="text"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Ej. Compra mesa de cambio"
-                  className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
             </div>
@@ -643,11 +648,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               </div>
             )}
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-[11px] text-zinc-400 mb-1">
                 {txType === 'gasto' ? 'Cargar a cuenta / banco' : 'Abonar en cuenta / banco'}
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 {activeAccount && (
                   <div className="shrink-0">
                     <InstitutionLogo name={stripAccountRolePrefix(activeAccount.name)} size="sm" />
@@ -656,11 +661,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                 <select
                   value={activeAccount?.id || ''}
                   onChange={(e) => setSelectedAccountId(e.target.value)}
-                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-w-0 bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 >
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.name} ({normalizeCurrency(acc.currency)})
+                      {stripAccountRolePrefix(acc.name)} ({normalizeCurrency(acc.currency)})
                     </option>
                   ))}
                 </select>
@@ -668,7 +673,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Monto ({activeCurrency})</label>
                 <input
                   type="text"
@@ -676,29 +681,28 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                   placeholder="0,00"
                   value={amountInput}
                   onChange={(e) => setAmountInput(sanitizeDecimalInput(e.target.value))}
-                  className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-4 py-3 text-lg outline-none"
-                  style={{ fontSize: '18px' }}
+                  className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-4 py-2.5 text-base outline-none"
                 />
               </div>
-              <div>
+              <div className="min-w-0 overflow-hidden">
                 <label className="block text-[11px] text-zinc-400 mb-1">Fecha</label>
                 <input
                   type="date"
                   value={txDate}
                   onChange={(e) => setTxDate(e.target.value || getTodayIsoDate())}
-                  className="w-full bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-3 text-sm outline-none"
+                  className="block w-full min-w-0 max-w-full appearance-none bg-[#1a1d26] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-[11px] text-zinc-400 mb-1">Concepto o descripción</label>
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Ej: Farmacia, café, pago de servicio..."
                 inputMode="text"
-                className="w-full bg-white/[0.07] border border-white/12 rounded-xl px-4 py-3 text-sm min-h-[76px] outline-none resize-none"
+                className="w-full min-w-0 max-w-full bg-white/[0.07] border border-white/12 rounded-xl px-4 py-3 text-sm min-h-[76px] outline-none resize-none"
               />
             </div>
 

@@ -23,26 +23,37 @@ export default function BottomNav() {
     )
   )
 
-  const [pill, setPill] = useState({ left: 0, width: 0, ready: false })
+  const [pill, setPill] = useState({ x: 0, width: 0, ready: false })
 
   useEffect(() => {
+    let rafId = 0
+
     const updatePill = () => {
       const container = navRef.current
       const activeEl = itemRefs.current[activeIndex]
       if (!container || !activeEl) return
+
       const cRect = container.getBoundingClientRect()
       const aRect = activeEl.getBoundingClientRect()
-      setPill({
-        left: aRect.left - cRect.left,
-        width: aRect.width,
-        ready: true,
+      const nextX = aRect.left - cRect.left
+      const nextWidth = aRect.width
+
+      setPill((prev) => {
+        if (
+          prev.ready &&
+          Math.abs(prev.x - nextX) < 0.5 &&
+          Math.abs(prev.width - nextWidth) < 0.5
+        ) {
+          return prev
+        }
+        return { x: nextX, width: nextWidth, ready: true }
       })
     }
 
     updatePill()
-    const raf = requestAnimationFrame(updatePill)
-    window.addEventListener('resize', updatePill)
+    rafId = requestAnimationFrame(updatePill)
 
+    window.addEventListener('resize', updatePill)
     const observer =
       typeof ResizeObserver !== 'undefined' && navRef.current
         ? new ResizeObserver(updatePill)
@@ -50,7 +61,7 @@ export default function BottomNav() {
     if (observer && navRef.current) observer.observe(navRef.current)
 
     return () => {
-      cancelAnimationFrame(raf)
+      cancelAnimationFrame(rafId)
       window.removeEventListener('resize', updatePill)
       observer?.disconnect()
     }
@@ -77,11 +88,13 @@ export default function BottomNav() {
       >
         <div
           aria-hidden="true"
-          className="ios-pill-thumb absolute top-1.5 bottom-1.5 rounded-xl bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
+          className="absolute top-1.5 bottom-1.5 left-0 rounded-xl bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] will-change-transform"
           style={{
-            left: `${pill.left}px`,
             width: `${pill.width}px`,
+            transform: `translate3d(${pill.x}px, 0, 0)`,
             opacity: pill.ready ? 1 : 0,
+            transition:
+              'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), width 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out',
           }}
         />
 
