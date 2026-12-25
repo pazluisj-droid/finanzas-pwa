@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '@/lib/supabase'
 import SegmentedGlassControl from '@/components/SegmentedGlassControl'
 
@@ -8,6 +9,7 @@ interface QuickNote {
   id: string
   title: string
   body: string
+  drawingDataUrl?: string | null
   pinned: boolean
   flagged: boolean
   updatedAt: string
@@ -29,10 +31,13 @@ interface ShoppingList {
 interface Props {
   open: boolean
   onClose: () => void
+  anchorRect?: { top: number; left: number; width: number; height: number } | null
 }
 
 const NOTES_CACHE_KEY = 'app_quick_notes_cache_v1'
 const LISTS_CACHE_KEY = 'app_shopping_lists_cache_v1'
+const OPEN_ANIM_MS = 340
+const CLOSE_ANIM_MS = 250
 
 function uid() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -41,7 +46,16 @@ function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-export default function NotesAndListsModal({ open, onClose }: Props) {
+export default function NotesAndListsModal({ open, onClose, anchorRect }: Props) {
+  const [mounted, setMounted] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [entered, setEntered] = useState(false)
+  const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({ x: 140, y: -220 })
+
+  const closeTimerRef = useRef<number | null>(null)
+  const enterRafRef = useRef<number | null>(null)
+
   const [tab, setTab] = useState<'notes' | 'lists'>('notes')
   const [userId, setUserId] = useState<string | null>(null)
 
@@ -50,9 +64,17 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
   const [noteTitle, setNoteTitle] = useState('')
   const [noteBody, setNoteBody] = useState('')
   const [noteFlagged, setNoteFlagged] = useState(false)
+  const [noteMode, setNoteMode] = useState<'text' | 'pencil'>('text')
+  const [pencilTool, setPencilTool] = useState<'pen' | 'eraser'>('pen')
+  const [noteDrawing, setNoteDrawing] = useState<string | null>(null)
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
   const [editNoteTitle, setEditNoteTitle] = useState('')
   const [editNoteBody, setEditNoteBody] = useState('')
+
+  // Canvas Apple Pencil
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const isDrawingRef = useRef(false)
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null)
 
   // Listas de compras
   const [lists, setLists] = useState<ShoppingList[]>([])
@@ -69,6 +91,65 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
     []
   )
 
+  const clearAnimTimers = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    if (enterRafRef.current !== null) {
+      window.cancelAnimationFrame(enterRafRef.current)
+      enterRafRef.current = null
+    }
+  }
+
+  const triggerClose = () => {
+    if (!visible || closing) return
+    clearAnimTimers()
+    setClosing(true)
+    setEntered(false)
+    closeTimerRef.current = window.setTimeout(() => {
+      setVisible(false)
+      setClosing(false)
+      closeTimerRef.current = null
+      onClose()
+    }, CLOSE_ANIM_MS)
+  }
+
+  useEffect(() => {
+    setMounted(true)
+    return () => clearAnimTimers()
+  }, [])
+
+  useEffect(() => {
+    clearAnimTimers()
+    if (open) {
+      if (anchorRect && typeof window !== 'undefined') {
+        const ax = anchorRect.left + anchorRect.width / 2
+        const ay = anchorRect.top + anchorRect.height / 2
+        setOriginOffset({
+          x: ax - window.innerWidth / 2,
+          y: ay - window.innerHeight / 2,
+        })
+      }
+      setClosing(false)
+      setEntered(false)
+      setVisible(true)
+      enterRafRef.current = window.requestAnimationFrame(() => {
+        enterRafRef.current = window.requestAnimationFrame(() => {
+          setEntered(true)
+        })
+      })
+    } else if (visible) {
+      setClosing(true)
+      setEntered(false)
+      closeTimerRef.current = window.setTimeout(() => {
+        setVisible(false)
+        setClosing(false)
+        closeTimerRef.current = null
+      }, CLOSE_ANIM_MS)
+    }
+  }, [open, anchorRect])
+
   const persistLocalCache = (nextNotes: QuickNote[], nextLists: ShoppingList[]) => {
     try {
       localStorage.setItem(NOTES_CACHE_KEY, JSON.stringify(nextNotes))
@@ -77,7 +158,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
   }
 
   useEffect(() => {
-    if (!open) return
+    if (!visible) return
 
     let active = true
     const init = async () => {
@@ -93,7 +174,9 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
         if (Array.isArray(cachedLists)) setLists(cachedLists)
       }
 
-      const { data: { user } } = await supabase.auth.getUser()
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
       if (!user || !active) return
       setUserId(user.id)
 
@@ -118,6 +201,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
         id: String(r.id),
         title: r.title || '',
         body: r.body || '',
+        drawingDataUrl: r.drawing_data_url || null,
         pinned: Boolean(r.pinned),
         flagged: Boolean(r.flagged),
         updatedAt: r.updated_at || new Date().toISOString(),
@@ -130,29 +214,126 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
         expanded: idx === 0,
       }))
 
-      setNotes(mappedNotes)
+      // Conserva dibujos locales si la tabla en Supabase aún no tiene drawing_data_url
+      const byId = new Map(cachedNotes.map((n) => [n.id, n]))
+      const mergedNotes = mappedNotes.map((n) => ({
+        ...n,
+        drawingDataUrl: n.drawingDataUrl ?? byId.get(n.id)?.drawingDataUrl ?? null,
+      }))
+
+      setNotes(mergedNotes)
       setLists(mappedLists)
-      persistLocalCache(mappedNotes, mappedLists)
+      persistLocalCache(mergedNotes, mappedLists)
     }
 
     init()
     return () => {
       active = false
     }
-  }, [open])
+  }, [visible])
 
-  if (!open) return null
+  // Inicializar / restaurar lienzo de Apple Pencil cuando se abre el modo lápiz
+  useEffect(() => {
+    if (!visible || tab !== 'notes' || noteMode !== 'pencil') return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const width = canvas.clientWidth || 440
+    const height = 210
+    canvas.width = Math.floor(width * dpr)
+    canvas.height = Math.floor(height * dpr)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+
+    if (noteDrawing) {
+      const img = new Image()
+      img.onload = () => {
+        ctx.clearRect(0, 0, width, height)
+        ctx.drawImage(img, 0, 0, width, height)
+      }
+      img.src = noteDrawing
+    }
+  }, [visible, tab, noteMode, noteDrawing])
+
+  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current!
+    const rect = canvas.getBoundingClientRect()
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+      pressure: e.pressure && e.pressure > 0 ? e.pressure : 0.5,
+    }
+  }
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // En iPad con Apple Pencil prioriza pen; permite mouse/touch también
+    if (e.pointerType === 'touch' && e.width > 16) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const pt = getCanvasPoint(e)
+    isDrawingRef.current = true
+    lastPointRef.current = { x: pt.x, y: pt.y }
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current || !lastPointRef.current) return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const pt = getCanvasPoint(e)
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+
+    if (pencilTool === 'eraser') {
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.lineWidth = 18
+    } else {
+      ctx.globalCompositeOperation = 'source-over'
+      ctx.strokeStyle = '#f4f4f5'
+      ctx.lineWidth = e.pointerType === 'pen' ? Math.max(1.6, pt.pressure * 4.2) : 2.6
+    }
+
+    ctx.beginPath()
+    ctx.moveTo(lastPointRef.current.x, lastPointRef.current.y)
+    ctx.lineTo(pt.x, pt.y)
+    ctx.stroke()
+    ctx.globalCompositeOperation = 'source-over'
+
+    lastPointRef.current = { x: pt.x, y: pt.y }
+  }
+
+  const commitCanvasStroke = () => {
+    if (!isDrawingRef.current) return
+    isDrawingRef.current = false
+    lastPointRef.current = null
+    const canvas = canvasRef.current
+    if (!canvas) return
+    setNoteDrawing(canvas.toDataURL('image/png'))
+  }
+
+  const clearCanvas = () => {
+    const canvas = canvasRef.current
+    if (canvas) {
+      const ctx = canvas.getContext('2d')
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+    }
+    setNoteDrawing(null)
+  }
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanBody = noteBody.trim()
     const cleanTitle = noteTitle.trim()
-    if (!cleanBody && !cleanTitle) return
+    if (!cleanBody && !cleanTitle && !noteDrawing) return
 
     const newNote: QuickNote = {
       id: uid(),
       title: cleanTitle,
       body: cleanBody,
+      drawingDataUrl: noteDrawing,
       pinned: false,
       flagged: noteFlagged,
       updatedAt: new Date().toISOString(),
@@ -163,19 +344,34 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
     persistLocalCache(next, lists)
     setNoteTitle('')
     setNoteBody('')
+    setNoteDrawing(null)
     setNoteFlagged(false)
+    setNoteMode('text')
 
     if (userId) {
-      await supabase.from('quick_notes').insert({
+      const { error } = await supabase.from('quick_notes').insert({
         id: newNote.id,
         user_id: userId,
         title: newNote.title || null,
         body: newNote.body,
+        drawing_data_url: newNote.drawingDataUrl,
         pinned: newNote.pinned,
         flag_style: 'circle',
         flagged: newNote.flagged,
         updated_at: newNote.updatedAt,
       })
+      if (error) {
+        await supabase.from('quick_notes').insert({
+          id: newNote.id,
+          user_id: userId,
+          title: newNote.title || null,
+          body: newNote.body,
+          pinned: newNote.pinned,
+          flag_style: 'circle',
+          flagged: newNote.flagged,
+          updated_at: newNote.updatedAt,
+        })
+      }
     }
   }
 
@@ -354,24 +550,49 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
     )
   }
 
-  const sortedNotes = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned))
+  if (!mounted || !visible) return null
 
-  return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-end md:items-center justify-center px-3 pt-3 pb-4">
-      <div className="ios-glass-modal w-full max-w-xl rounded-3xl p-5 pb-24 md:pb-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-4">
-        {/* Cabecera */}
+  const sortedNotes = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned))
+  const isExpanded = visible && !closing && entered
+  const sweepX = Math.max(-220, Math.min(220, originOffset.x * 0.72))
+  const sweepY = Math.max(-280, Math.min(240, originOffset.y * 0.68))
+
+  const modalNode = (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 2147483640,
+        opacity: isExpanded ? 1 : 0,
+        transition: `opacity ${closing ? CLOSE_ANIM_MS : 240}ms ease-out`,
+      }}
+      className="isolate bg-black/75 backdrop-blur-md flex items-end md:items-center justify-center px-3 pt-3 pb-4"
+      onClick={triggerClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          transformOrigin: '88% 12%',
+          transform: isExpanded
+            ? 'translate3d(0, 0, 0) scale(1)'
+            : `translate3d(${sweepX}px, ${sweepY}px, 0) scale(0.32)`,
+          opacity: isExpanded ? 1 : 0,
+          transition: `transform ${closing ? CLOSE_ANIM_MS : OPEN_ANIM_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${closing ? 180 : 220}ms ease-out`,
+          willChange: 'transform, opacity',
+        }}
+        className="ios-glass-modal w-full max-w-xl rounded-3xl p-5 pb-24 md:pb-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-4 text-white"
+      >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-lg font-medium">Notas y listas</h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={triggerClose}
             className="text-zinc-400 hover:text-white px-2 py-1"
           >
             ✕
           </button>
         </div>
 
-        {/* Pestañas internas deslizantes */}
         <SegmentedGlassControl
           ariaLabel="Sección de notas y listas"
           options={tabOptions}
@@ -390,16 +611,106 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                 type="text"
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
-                placeholder="Título"
+                placeholder="Título de la nota"
                 className="w-full bg-white/[0.06] rounded-xl px-3 py-2 text-base outline-none border border-white/10"
               />
-              <textarea
-                value={noteBody}
-                onChange={(e) => setNoteBody(e.target.value)}
-                placeholder="Escribe aquí tu nota rápida..."
-                rows={3}
-                className="w-full bg-white/[0.06] rounded-xl px-3 py-2.5 text-base outline-none border border-white/10 resize-none"
-              />
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex bg-white/[0.06] border border-white/10 p-0.5 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setNoteMode('text')}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      noteMode === 'text' ? 'bg-white/95 text-zinc-950' : 'text-zinc-300'
+                    }`}
+                  >
+                    Texto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNoteMode('pencil')}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      noteMode === 'pencil' ? 'bg-white/95 text-zinc-950' : 'text-zinc-300'
+                    }`}
+                  >
+                    Apple Pencil
+                  </button>
+                </div>
+
+                {noteMode === 'pencil' && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPencilTool('pen')}
+                      className={`px-2.5 py-1 rounded-lg text-xs border ${
+                        pencilTool === 'pen'
+                          ? 'bg-sky-400/20 border-sky-400/60 text-sky-200'
+                          : 'bg-white/[0.05] border-white/10 text-zinc-300'
+                      }`}
+                    >
+                      Lápiz
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPencilTool('eraser')}
+                      className={`px-2.5 py-1 rounded-lg text-xs border ${
+                        pencilTool === 'eraser'
+                          ? 'bg-amber-400/20 border-amber-400/60 text-amber-200'
+                          : 'bg-white/[0.05] border-white/10 text-zinc-300'
+                      }`}
+                    >
+                      Borrador
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearCanvas}
+                      className="px-2.5 py-1 rounded-lg text-xs text-zinc-400 hover:text-red-300"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {noteMode === 'pencil' ? (
+                <div className="rounded-xl border border-white/12 bg-zinc-950/70 overflow-hidden">
+                  <canvas
+                    ref={canvasRef}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={commitCanvasStroke}
+                    onPointerCancel={commitCanvasStroke}
+                    style={{ touchAction: 'none' }}
+                    className="w-full h-[210px] block cursor-crosshair"
+                  />
+                </div>
+              ) : (
+                <textarea
+                  value={noteBody}
+                  onChange={(e) => setNoteBody(e.target.value)}
+                  placeholder="Desarrolla aquí tu nota rápida..."
+                  rows={4}
+                  className="w-full bg-white/[0.06] rounded-xl px-3 py-2.5 text-base outline-none border border-white/10 resize-none"
+                />
+              )}
+
+              {noteDrawing && noteMode === 'text' && (
+                <div className="rounded-xl border border-white/10 bg-zinc-950/60 p-2 flex items-center justify-between gap-2">
+                  <img
+                    src={noteDrawing}
+                    alt="Trazo de Apple Pencil"
+                    className="h-12 object-contain rounded"
+                  />
+                  <button
+                    type="button"
+                    onClick={clearCanvas}
+                    className="text-xs text-zinc-400 hover:text-red-400 px-2"
+                  >
+                    Quitar trazo
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -495,7 +806,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                         ) : (
                           <div
                             onClick={() => startEditingNote(note)}
-                            className="min-w-0 flex-1 space-y-1 cursor-text"
+                            className="min-w-0 flex-1 space-y-1.5 cursor-text"
                           >
                             {note.title && (
                               <p className="text-sm font-medium text-zinc-100 break-words">
@@ -507,7 +818,14 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                                 {note.body}
                               </p>
                             )}
-                            {!note.title && !note.body && (
+                            {note.drawingDataUrl && (
+                              <img
+                                src={note.drawingDataUrl}
+                                alt="Nota escrita a mano"
+                                className="w-full max-h-36 object-contain rounded-lg bg-zinc-950/60 border border-white/10 p-1"
+                              />
+                            )}
+                            {!note.title && !note.body && !note.drawingDataUrl && (
                               <p className="text-xs text-zinc-400 italic">Toca para escribir...</p>
                             )}
                           </div>
@@ -549,7 +867,7 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
                 type="text"
                 value={newListName}
                 onChange={(e) => setNewListName(e.target.value)}
-                placeholder="Nombre de la lista"
+                placeholder="Nombre de la lista de compras"
                 className="flex-1 bg-white/[0.06] border border-white/10 rounded-xl px-3.5 py-2.5 text-base outline-none"
               />
               <button
@@ -708,4 +1026,6 @@ export default function NotesAndListsModal({ open, onClose }: Props) {
       </div>
     </div>
   )
+
+  return createPortal(modalNode, document.body)
 }

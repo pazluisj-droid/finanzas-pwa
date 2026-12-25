@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import QuickAdd from '@/components/QuickAdd'
+import NotesAndListsModal from '@/components/NotesAndListsModal'
 import SegmentedGlassControl from '@/components/SegmentedGlassControl'
 import {
   ALL_CURRENCIES,
@@ -17,21 +17,6 @@ import {
   parseCommaNumber,
 } from '@/lib/rates'
 import type { Account, Currency, ExchangeRates, PlannedExpense } from '@/types'
-
-interface QuickNoteItem {
-  id: string
-  text: string
-  createdAt: string
-}
-
-interface ShoppingItem {
-  id: string
-  text: string
-  checked: boolean
-}
-
-const NOTES_STORAGE_KEY = 'app_quick_notes_v1'
-const SHOPPING_STORAGE_KEY = 'app_shopping_list_v1'
 
 async function fetchCopTrmRate(fallbackRate: number): Promise<number> {
   try {
@@ -53,13 +38,14 @@ export default function Home() {
   const [rates, setRates] = useState<ExchangeRates>(DEFAULT_RATES)
   const [displayCurrency, setDisplayCurrency] = useState<Currency>('USD')
 
-  const [mounted, setMounted] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
-  const [notesTab, setNotesTab] = useState<'notas' | 'compras'>('notas')
-  const [quickNotes, setQuickNotes] = useState<QuickNoteItem[]>([])
-  const [noteInput, setNoteInput] = useState('')
-  const [shoppingList, setShoppingList] = useState<ShoppingItem[]>([])
-  const [shoppingInput, setShoppingInput] = useState('')
+  const [notesAnchorRect, setNotesAnchorRect] = useState<{
+    top: number
+    left: number
+    width: number
+    height: number
+  } | null>(null)
+  const notesBtnRef = useRef<HTMLButtonElement | null>(null)
 
   const [usdBsInput, setUsdBsInput] = useState('')
   const [eurBsInput, setEurBsInput] = useState('')
@@ -166,7 +152,9 @@ export default function Home() {
   }
 
   const loadData = async () => {
-    const { data: { user } } = await supabase.auth.getUser()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
     if (!user) {
       router.push('/login')
       return
@@ -181,14 +169,6 @@ export default function Home() {
   }
 
   useEffect(() => {
-    setMounted(true)
-    try {
-      const notesRaw = localStorage.getItem(NOTES_STORAGE_KEY)
-      if (notesRaw) setQuickNotes(JSON.parse(notesRaw))
-      const shopRaw = localStorage.getItem(SHOPPING_STORAGE_KEY)
-      if (shopRaw) setShoppingList(JSON.parse(shopRaw))
-    } catch {}
-
     loadData()
     loadRates()
   }, [])
@@ -202,60 +182,17 @@ export default function Home() {
     }
   }, [notesOpen])
 
-  const persistNotes = (next: QuickNoteItem[]) => {
-    setQuickNotes(next)
-    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(next))
-  }
-
-  const persistShopping = (next: ShoppingItem[]) => {
-    setShoppingList(next)
-    localStorage.setItem(SHOPPING_STORAGE_KEY, JSON.stringify(next))
-  }
-
-  const handleAddNote = (e: React.FormEvent) => {
-    e.preventDefault()
-    const clean = noteInput.trim()
-    if (!clean) return
-    const next: QuickNoteItem[] = [
-      {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        text: clean,
-        createdAt: new Date().toLocaleDateString('es-VE'),
-      },
-      ...quickNotes,
-    ]
-    persistNotes(next)
-    setNoteInput('')
-  }
-
-  const handleDeleteNote = (id: string) => {
-    persistNotes(quickNotes.filter((n) => n.id !== id))
-  }
-
-  const handleAddShoppingItem = (e: React.FormEvent) => {
-    e.preventDefault()
-    const clean = shoppingInput.trim()
-    if (!clean) return
-    const next: ShoppingItem[] = [
-      ...shoppingList,
-      {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        text: clean,
-        checked: false,
-      },
-    ]
-    persistShopping(next)
-    setShoppingInput('')
-  }
-
-  const handleToggleShoppingItem = (id: string) => {
-    persistShopping(
-      shoppingList.map((item) => (item.id === id ? { ...item, checked: !item.checked } : item))
-    )
-  }
-
-  const handleDeleteShoppingItem = (id: string) => {
-    persistShopping(shoppingList.filter((item) => item.id !== id))
+  const openNotesModal = () => {
+    const rect = notesBtnRef.current?.getBoundingClientRect()
+    if (rect) {
+      setNotesAnchorRect({
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      })
+    }
+    setNotesOpen(true)
   }
 
   const handleSaveRates = (e: React.FormEvent) => {
@@ -335,168 +272,6 @@ export default function Home() {
   const netReceivedUsd = Math.max(0, sentUsd - binanceFeeUsd)
   const netReceivedInBs = convertCurrency(netReceivedUsd, 'USD', 'BS', rates)
 
-  const notesModalNode = notesOpen ? (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 2147483640 }}
-      className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-      onClick={() => setNotesOpen(false)}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="ios-glass-modal app-soft-enter w-full max-w-lg rounded-3xl p-5 max-h-[86dvh] flex flex-col text-white"
-      >
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="ios-section-title">Notas y listas</h3>
-          <button
-            type="button"
-            onClick={() => setNotesOpen(false)}
-            className="text-zinc-400 hover:text-white px-2"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="relative grid grid-cols-2 bg-white/[0.07] border border-white/10 p-1 rounded-xl mb-4 shrink-0">
-          <div
-            aria-hidden="true"
-            className="ios-pill-thumb absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm"
-            style={{ transform: `translateX(${notesTab === 'compras' ? '100%' : '0%'})` }}
-          />
-          <button
-            type="button"
-            onClick={() => setNotesTab('notas')}
-            className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              notesTab === 'notas' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
-            }`}
-          >
-            Notas rápidas
-          </button>
-          <button
-            type="button"
-            onClick={() => setNotesTab('compras')}
-            className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              notesTab === 'compras' ? 'text-zinc-950' : 'text-white/80 hover:text-white'
-            }`}
-          >
-            Listas de compras
-          </button>
-        </div>
-
-        <div key={notesTab} className="app-tab-sweep overflow-y-auto overscroll-contain space-y-3 pr-0.5">
-          {notesTab === 'notas' ? (
-            <>
-              <form onSubmit={handleAddNote} className="flex gap-2">
-                <input
-                  type="text"
-                  value={noteInput}
-                  onChange={(e) => setNoteInput(e.target.value)}
-                  placeholder="Escribe una nota rápida..."
-                  className="flex-1 bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-                <button
-                  type="submit"
-                  className="bg-white/95 text-zinc-950 text-sm font-medium px-4 py-2.5 rounded-xl shrink-0"
-                >
-                  Agregar
-                </button>
-              </form>
-
-              {quickNotes.length === 0 ? (
-                <p className="text-sm text-zinc-400 text-center py-6">
-                  Aún no tienes notas rápidas.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {quickNotes.map((n) => (
-                    <div
-                      key={n.id}
-                      className="bg-white/[0.05] border border-white/10 rounded-xl px-3.5 py-2.5 flex items-start justify-between gap-2"
-                    >
-                      <div>
-                        <p className="text-sm text-zinc-100">{n.text}</p>
-                        <p className="text-[11px] text-zinc-500 mt-0.5">{n.createdAt}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteNote(n.id)}
-                        className="text-xs text-zinc-400 hover:text-red-400 px-1.5"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <form onSubmit={handleAddShoppingItem} className="flex gap-2">
-                <input
-                  type="text"
-                  value={shoppingInput}
-                  onChange={(e) => setShoppingInput(e.target.value)}
-                  placeholder="Agregar producto a la lista..."
-                  className="flex-1 bg-white/[0.07] border border-white/12 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-                />
-                <button
-                  type="submit"
-                  className="bg-white/95 text-zinc-950 text-sm font-medium px-4 py-2.5 rounded-xl shrink-0"
-                >
-                  Agregar
-                </button>
-              </form>
-
-              {shoppingList.length === 0 ? (
-                <p className="text-sm text-zinc-400 text-center py-6">
-                  Tu lista de compras está vacía.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {shoppingList.map((item) => (
-                    <div
-                      key={item.id}
-                      className="bg-white/[0.05] border border-white/10 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleToggleShoppingItem(item.id)}
-                        className="flex items-center gap-2.5 text-left flex-1"
-                      >
-                        <span
-                          className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] ${
-                            item.checked
-                              ? 'bg-emerald-400 border-emerald-400 text-zinc-950 font-bold'
-                              : 'border-white/30 text-transparent'
-                          }`}
-                        >
-                          ✓
-                        </span>
-                        <span
-                          className={`text-sm ${
-                            item.checked ? 'line-through text-zinc-500' : 'text-zinc-100'
-                          }`}
-                        >
-                          {item.text}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteShoppingItem(item.id)}
-                        className="text-xs text-zinc-400 hover:text-red-400 px-1.5"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  ) : null
-
   return (
     <div className="ios-ambient-bg min-h-dvh p-4 md:p-6 pb-28">
       <div className="mb-3">
@@ -512,8 +287,9 @@ export default function Home() {
         />
 
         <button
+          ref={notesBtnRef}
           type="button"
-          onClick={() => setNotesOpen(true)}
+          onClick={openNotesModal}
           className="ios-glass-surface hover:bg-white/10 text-zinc-100 text-xs font-medium px-3.5 py-2 rounded-xl transition-colors shrink-0 ml-auto"
         >
           Notas / Listas
@@ -784,7 +560,11 @@ export default function Home() {
       </div>
 
       <QuickAdd accounts={accounts} onSaved={loadData} />
-      {mounted && notesModalNode ? createPortal(notesModalNode, document.body) : null}
+      <NotesAndListsModal
+        open={notesOpen}
+        anchorRect={notesAnchorRect}
+        onClose={() => setNotesOpen(false)}
+      />
     </div>
   )
 }
