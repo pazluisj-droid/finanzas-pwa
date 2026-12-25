@@ -1,9 +1,8 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '@/lib/supabase'
-import SegmentedGlassControl from '@/components/SegmentedGlassControl'
 
 type NoteFormatStyle = 'plain' | 'check' | 'bullet' | 'star' | 'dash'
 
@@ -99,7 +98,6 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [closing, setClosing] = useState(false)
   const [entered, setEntered] = useState(false)
   const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({ x: 140, y: -220 })
-  const [tabsRenderKey, setTabsRenderKey] = useState(0)
 
   const closeTimerRef = useRef<number | null>(null)
   const enterRafRef = useRef<number | null>(null)
@@ -113,6 +111,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [noteBody, setNoteBody] = useState('')
   const [noteFormat, setNoteFormat] = useState<NoteFormatStyle>('plain')
   const [draftChecks, setDraftChecks] = useState<NoteCheckEntry[]>([])
+  const [newCheckLine, setNewCheckLine] = useState('')
   const [noteMode, setNoteMode] = useState<'text' | 'pencil'>('text')
   const [pencilTool, setPencilTool] = useState<'pen' | 'eraser'>('pen')
   const [noteDrawing, setNoteDrawing] = useState<string | null>(null)
@@ -198,16 +197,6 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
       }, CLOSE_ANIM_MS)
     }
   }, [open, anchorRect])
-
-  // Fuerza una medición limpia de la pastilla una vez que el modal ya montó y está visible
-  useLayoutEffect(() => {
-    if (!visible) return
-    const timer = window.setTimeout(() => {
-      setTabsRenderKey((k) => k + 1)
-      window.dispatchEvent(new Event('resize'))
-    }, 60)
-    return () => window.clearTimeout(timer)
-  }, [visible, tab])
 
   const persistLocalCache = (nextNotes: QuickNote[], nextLists: ShoppingList[]) => {
     try {
@@ -381,7 +370,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setNoteDrawing(null)
   }
 
-  // Toggle reversible: si ya está activo, quita el formato; si no, lo aplica a todo el contenido
+  // Toggle reversible sin duplicar vistas
   const handleFormatToggle = (targetFormat: Exclude<NoteFormatStyle, 'plain'>) => {
     const isTurningOff = noteFormat === targetFormat
 
@@ -390,6 +379,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         const plainFromChecks = draftChecks.map((c) => c.text).join('\n')
         setNoteBody(plainFromChecks || stripLinePrefixes(noteBody))
         setDraftChecks([])
+        setNewCheckLine('')
       } else {
         setNoteBody((prev) => stripLinePrefixes(prev))
       }
@@ -398,13 +388,10 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     }
 
     if (targetFormat === 'check') {
-      const baseText =
-        noteFormat === 'check' && draftChecks.length > 0
-          ? draftChecks.map((c) => c.text).join('\n')
-          : noteBody
-      const parsed = parseLinesToChecks(baseText, draftChecks)
+      const parsed = parseLinesToChecks(noteBody, draftChecks)
       setDraftChecks(parsed)
-      setNoteBody(parsed.map((c) => c.text).join('\n'))
+      setNoteBody('')
+      setNewCheckLine('')
       setNoteFormat('check')
       return
     }
@@ -414,8 +401,16 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         ? draftChecks.map((c) => c.text).join('\n')
         : noteBody
     setDraftChecks([])
+    setNewCheckLine('')
     setNoteBody(applyPrefixToLines(sourceText, targetFormat))
     setNoteFormat(targetFormat)
+  }
+
+  const addDraftCheckItem = () => {
+    const clean = newCheckLine.trim()
+    if (!clean) return
+    setDraftChecks((prev) => [...prev, { id: uid(), text: clean, checked: false }])
+    setNewCheckLine('')
   }
 
   const toggleDraftCheck = (id: string) => {
@@ -424,11 +419,22 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     )
   }
 
+  const removeDraftCheck = (id: string) => {
+    setDraftChecks((prev) => prev.filter((c) => c.id !== id))
+  }
+
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanTitle = noteTitle.trim()
     const isCheckMode = noteFormat === 'check'
-    const resolvedChecks = isCheckMode ? parseLinesToChecks(noteBody, draftChecks) : []
+    const resolvedChecks = isCheckMode
+      ? [
+          ...draftChecks,
+          ...(newCheckLine.trim()
+            ? [{ id: uid(), text: newCheckLine.trim(), checked: false }]
+            : []),
+        ]
+      : []
     const formattedBody = isCheckMode
       ? ''
       : noteFormat === 'plain'
@@ -455,6 +461,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setNoteTitle('')
     setNoteBody('')
     setDraftChecks([])
+    setNewCheckLine('')
     setNoteFormat('plain')
     setNoteDrawing(null)
     setNoteMode('text')
@@ -746,15 +753,37 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
           </button>
         </div>
 
-        <SegmentedGlassControl
-          key={tabsRenderKey}
-          ariaLabel="Sección de notas y listas"
-          options={tabOptions}
-          value={tab}
-          onChange={setTab}
-          stretch
-          className="grid-cols-2 w-full"
-        />
+        {/* Pestañas 50/50 exactas sin depender de medición tardía */}
+        <div
+          role="tablist"
+          aria-label="Sección de notas y listas"
+          className="relative grid grid-cols-2 w-full ios-glass-surface p-1 rounded-xl"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white/95 shadow-sm ios-pill-thumb"
+            style={{
+              transform: `translate3d(${tab === 'lists' ? '100%' : '0%'}, 0, 0)`,
+            }}
+          />
+          {tabOptions.map((opt) => {
+            const active = opt.value === tab
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(opt.value)}
+                className={`relative z-10 w-full py-1.5 rounded-lg text-xs font-medium text-center transition-colors ${
+                  active ? 'text-zinc-950' : 'text-zinc-300 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
 
         {tab === 'notes' ? (
           <div className="space-y-4">
@@ -866,43 +895,67 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                 </div>
               ) : noteFormat === 'check' ? (
                 <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-                  <textarea
-                    value={noteBody}
-                    onChange={(e) => {
-                      const nextVal = e.target.value
-                      setNoteBody(nextVal)
-                      setDraftChecks((prev) => parseLinesToChecks(nextVal, prev))
-                    }}
-                    placeholder="Escribe una línea por artículo (ej. Pera, Manzana, Naranja)..."
-                    rows={3}
-                    className="w-full bg-white/[0.06] rounded-lg px-3 py-2 text-sm outline-none border border-white/10 resize-none"
-                  />
-                  {draftChecks.length > 0 && (
-                    <div className="space-y-1 pt-1">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newCheckLine}
+                      onChange={(e) => setNewCheckLine(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          addDraftCheckItem()
+                        }
+                      }}
+                      placeholder="Agregar ítem a la nota..."
+                      className="flex-1 bg-white/[0.06] rounded-lg px-3 py-1.5 text-sm outline-none border border-white/10"
+                    />
+                    <button
+                      type="button"
+                      onClick={addDraftCheckItem}
+                      className="bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 text-xs font-medium px-3 py-1.5 rounded-lg"
+                    >
+                      +
+                    </button>
+                  </div>
+                  {draftChecks.length === 0 ? (
+                    <p className="text-xs text-zinc-400 py-1">Sin ítems en la lista.</p>
+                  ) : (
+                    <div className="space-y-1.5">
                       {draftChecks.map((item) => (
-                        <button
+                        <div
                           key={item.id}
-                          type="button"
-                          onClick={() => toggleDraftCheck(item.id)}
-                          className="w-full flex items-center gap-2.5 text-left px-1.5 py-1 rounded-lg hover:bg-white/[0.04]"
+                          className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg hover:bg-white/[0.04]"
                         >
-                          <span
-                            className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
-                              item.checked
-                                ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
-                                : 'border-zinc-500 text-transparent'
-                            }`}
+                          <button
+                            type="button"
+                            onClick={() => toggleDraftCheck(item.id)}
+                            className="flex items-center gap-2.5 text-left flex-1 min-w-0"
                           >
-                            ✓
-                          </span>
-                          <span
-                            className={`text-sm ${
-                              item.checked ? 'line-through text-zinc-500' : 'text-zinc-200'
-                            }`}
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                                item.checked
+                                  ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
+                                  : 'border-zinc-500 text-transparent'
+                              }`}
+                            >
+                              ✓
+                            </span>
+                            <span
+                              className={`text-sm truncate ${
+                                item.checked ? 'line-through text-zinc-500' : 'text-zinc-200'
+                              }`}
+                            >
+                              {item.text}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeDraftCheck(item.id)}
+                            className="text-xs text-zinc-400 hover:text-red-400 px-1"
                           >
-                            {item.text}
-                          </span>
-                        </button>
+                            ✕
+                          </button>
+                        </div>
                       ))}
                     </div>
                   )}
