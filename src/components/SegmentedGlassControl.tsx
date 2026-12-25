@@ -13,6 +13,7 @@ interface Props<T extends string> {
   onChange: (value: T) => void
   ariaLabel?: string
   className?: string
+  stretch?: boolean
 }
 
 const useIsomorphicLayoutEffect =
@@ -24,6 +25,7 @@ export default function SegmentedGlassControl<T extends string>({
   onChange,
   ariaLabel,
   className = '',
+  stretch = false,
 }: Props<T>) {
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -62,7 +64,7 @@ export default function SegmentedGlassControl<T extends string>({
 
   useIsomorphicLayoutEffect(() => {
     measure()
-  }, [measure, options.length])
+  }, [measure, options.length, stretch])
 
   useEffect(() => {
     const container = containerRef.current
@@ -102,7 +104,9 @@ export default function SegmentedGlassControl<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
-      className={`relative inline-flex items-center ios-glass-surface p-1 rounded-xl overflow-x-auto no-scrollbar ${className}`}
+      className={`relative ${
+        stretch ? 'grid w-full items-center' : 'inline-flex items-center overflow-x-auto no-scrollbar'
+      } ios-glass-surface p-1 rounded-xl ${className}`}
     >
       {thumb.ready && (
         <span
@@ -135,9 +139,11 @@ export default function SegmentedGlassControl<T extends string>({
             onPointerLeave={() => setPressedValue(null)}
             onPointerCancel={() => setPressedValue(null)}
             onClick={() => onChange(opt.value)}
-            className={`relative z-10 px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200 shrink-0 ${
-              active ? 'text-zinc-950' : 'text-zinc-300 hover:text-white'
-            } ${pressed ? 'scale-95' : 'scale-100'}`}
+            className={`relative z-10 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
+              stretch ? 'w-full text-center truncate' : 'shrink-0'
+            } ${active ? 'text-zinc-950' : 'text-zinc-300 hover:text-white'} ${
+              pressed ? 'scale-95' : 'scale-100'
+            }`}
           >
             {opt.label}
           </button>

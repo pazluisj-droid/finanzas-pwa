@@ -5,13 +5,23 @@ import { createPortal } from 'react-dom'
 import { supabase } from '@/lib/supabase'
 import SegmentedGlassControl from '@/components/SegmentedGlassControl'
 
+type NoteFormatStyle = 'plain' | 'check' | 'bullet' | 'star' | 'dash'
+
+interface NoteCheckEntry {
+  id: string
+  text: string
+  checked: boolean
+}
+
 interface QuickNote {
   id: string
   title: string
   body: string
+  formatStyle?: NoteFormatStyle
+  checkItems?: NoteCheckEntry[]
   drawingDataUrl?: string | null
   pinned: boolean
-  flagged: boolean
+  expanded?: boolean
   updatedAt: string
 }
 
@@ -46,6 +56,27 @@ function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+function parseLinesToChecks(rawText: string): NoteCheckEntry[] {
+  return rawText
+    .split('\n')
+    .map((line) => line.replace(/^(\s*[-*•]\s+|\[\s*[xX✓]?\s*\]\s*)/, '').trim())
+    .filter(Boolean)
+    .map((text) => ({ id: uid(), text, checked: false }))
+}
+
+function applyPrefixToLines(rawText: string, style: NoteFormatStyle): string {
+  if (!rawText.trim() || style === 'plain' || style === 'check') return rawText
+  const prefix = style === 'bullet' ? '• ' : style === 'star' ? '* ' : '- '
+  return rawText
+    .split('\n')
+    .map((line) => {
+      const cleaned = line.replace(/^(\s*([-*•])\s+)/, '').trim()
+      if (!cleaned) return ''
+      return `${prefix}${cleaned}`
+    })
+    .join('\n')
+}
+
 export default function NotesAndListsModal({ open, onClose, anchorRect }: Props) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -63,7 +94,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [notes, setNotes] = useState<QuickNote[]>([])
   const [noteTitle, setNoteTitle] = useState('')
   const [noteBody, setNoteBody] = useState('')
-  const [noteFlagged, setNoteFlagged] = useState(false)
+  const [noteFormat, setNoteFormat] = useState<NoteFormatStyle>('plain')
   const [noteMode, setNoteMode] = useState<'text' | 'pencil'>('text')
   const [pencilTool, setPencilTool] = useState<'pen' | 'eraser'>('pen')
   const [noteDrawing, setNoteDrawing] = useState<string | null>(null)
@@ -170,7 +201,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
       } catch {}
 
       if (active) {
-        if (Array.isArray(cachedNotes)) setNotes(cachedNotes)
+        if (Array.isArray(cachedNotes)) {
+          setNotes(cachedNotes.map((n, idx) => ({ ...n, expanded: n.expanded ?? idx === 0 })))
+        }
         if (Array.isArray(cachedLists)) setLists(cachedLists)
       }
 
@@ -197,15 +230,21 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
 
       if (!active || noteErr || listErr) return
 
-      const mappedNotes: QuickNote[] = (noteRows || []).map((r: any) => ({
-        id: String(r.id),
-        title: r.title || '',
-        body: r.body || '',
-        drawingDataUrl: r.drawing_data_url || null,
-        pinned: Boolean(r.pinned),
-        flagged: Boolean(r.flagged),
-        updatedAt: r.updated_at || new Date().toISOString(),
-      }))
+      const byId = new Map(cachedNotes.map((n) => [n.id, n]))
+      const mappedNotes: QuickNote[] = (noteRows || []).map((r: any, idx: number) => {
+        const prev = byId.get(String(r.id))
+        return {
+          id: String(r.id),
+          title: r.title || '',
+          body: r.body || '',
+          formatStyle: prev?.formatStyle || 'plain',
+          checkItems: prev?.checkItems || [],
+          drawingDataUrl: r.drawing_data_url || prev?.drawingDataUrl || null,
+          pinned: Boolean(r.pinned),
+          expanded: prev?.expanded ?? idx === 0,
+          updatedAt: r.updated_at || new Date().toISOString(),
+        }
+      })
 
       const mappedLists: ShoppingList[] = (listRows || []).map((r: any, idx: number) => ({
         id: String(r.id),
@@ -214,16 +253,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         expanded: idx === 0,
       }))
 
-      // Conserva dibujos locales si la tabla en Supabase aún no tiene drawing_data_url
-      const byId = new Map(cachedNotes.map((n) => [n.id, n]))
-      const mergedNotes = mappedNotes.map((n) => ({
-        ...n,
-        drawingDataUrl: n.drawingDataUrl ?? byId.get(n.id)?.drawingDataUrl ?? null,
-      }))
-
-      setNotes(mergedNotes)
+      setNotes(mappedNotes)
       setLists(mappedLists)
-      persistLocalCache(mergedNotes, mappedLists)
+      persistLocalCache(mappedNotes, mappedLists)
     }
 
     init()
@@ -232,14 +264,13 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     }
   }, [visible])
 
-  // Inicializar / restaurar lienzo de Apple Pencil cuando se abre el modo lápiz
   useEffect(() => {
     if (!visible || tab !== 'notes' || noteMode !== 'pencil') return
     const canvas = canvasRef.current
     if (!canvas) return
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const width = canvas.clientWidth || 440
-    const height = 210
+    const height = 200
     canvas.width = Math.floor(width * dpr)
     canvas.height = Math.floor(height * dpr)
     const ctx = canvas.getContext('2d')
@@ -268,7 +299,6 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // En iPad con Apple Pencil prioriza pen; permite mouse/touch también
     if (e.pointerType === 'touch' && e.width > 16) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const pt = getCanvasPoint(e)
@@ -323,19 +353,32 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setNoteDrawing(null)
   }
 
+  const handleFormatChange = (nextFormat: NoteFormatStyle) => {
+    setNoteFormat(nextFormat)
+    if (nextFormat === 'bullet' || nextFormat === 'star' || nextFormat === 'dash') {
+      setNoteBody((prev) => applyPrefixToLines(prev, nextFormat))
+    }
+  }
+
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault()
-    const cleanBody = noteBody.trim()
     const cleanTitle = noteTitle.trim()
-    if (!cleanBody && !cleanTitle && !noteDrawing) return
+    const rawBody = noteBody.trim()
+    if (!rawBody && !cleanTitle && !noteDrawing) return
+
+    const isCheckMode = noteFormat === 'check'
+    const checkItems = isCheckMode ? parseLinesToChecks(rawBody) : []
+    const formattedBody = isCheckMode ? '' : applyPrefixToLines(rawBody, noteFormat)
 
     const newNote: QuickNote = {
       id: uid(),
-      title: cleanTitle,
-      body: cleanBody,
+      title: cleanTitle || 'Nota rápida',
+      body: formattedBody,
+      formatStyle: noteFormat,
+      checkItems,
       drawingDataUrl: noteDrawing,
       pinned: false,
-      flagged: noteFlagged,
+      expanded: true,
       updatedAt: new Date().toISOString(),
     }
 
@@ -344,54 +387,108 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     persistLocalCache(next, lists)
     setNoteTitle('')
     setNoteBody('')
+    setNoteFormat('plain')
     setNoteDrawing(null)
-    setNoteFlagged(false)
     setNoteMode('text')
 
     if (userId) {
       const { error } = await supabase.from('quick_notes').insert({
         id: newNote.id,
         user_id: userId,
-        title: newNote.title || null,
-        body: newNote.body,
+        title: newNote.title,
+        body: isCheckMode
+          ? checkItems.map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`).join('\n')
+          : newNote.body,
         drawing_data_url: newNote.drawingDataUrl,
         pinned: newNote.pinned,
         flag_style: 'circle',
-        flagged: newNote.flagged,
+        flagged: false,
         updated_at: newNote.updatedAt,
       })
       if (error) {
         await supabase.from('quick_notes').insert({
           id: newNote.id,
           user_id: userId,
-          title: newNote.title || null,
+          title: newNote.title,
           body: newNote.body,
           pinned: newNote.pinned,
           flag_style: 'circle',
-          flagged: newNote.flagged,
+          flagged: false,
           updated_at: newNote.updatedAt,
         })
       }
     }
   }
 
+  const toggleExpandNote = (noteId: string) => {
+    setNotes((prev) => {
+      const next = prev.map((n) =>
+        n.id === noteId ? { ...n, expanded: !(n.expanded ?? false) } : n
+      )
+      persistLocalCache(next, lists)
+      return next
+    })
+  }
+
+  const toggleNoteCheckItem = (noteId: string, itemId: string) => {
+    setNotes((prev) => {
+      const next = prev.map((n) => {
+        if (n.id !== noteId) return n
+        const items = (n.checkItems || []).map((it) =>
+          it.id === itemId ? { ...it, checked: !it.checked } : it
+        )
+        return { ...n, checkItems: items, updatedAt: new Date().toISOString() }
+      })
+      persistLocalCache(next, lists)
+      return next
+    })
+  }
+
+  const convertNoteToChecklist = (noteId: string) => {
+    setNotes((prev) => {
+      const next = prev.map((n) => {
+        if (n.id !== noteId) return n
+        const existing = n.checkItems || []
+        const fromBody = parseLinesToChecks(n.body)
+        return {
+          ...n,
+          formatStyle: 'check' as NoteFormatStyle,
+          body: '',
+          checkItems: [...existing, ...fromBody],
+          expanded: true,
+          updatedAt: new Date().toISOString(),
+        }
+      })
+      persistLocalCache(next, lists)
+      return next
+    })
+  }
+
   const startEditingNote = (note: QuickNote) => {
     setEditingNoteId(note.id)
     setEditNoteTitle(note.title)
-    setEditNoteBody(note.body)
+    const initialBody =
+      note.formatStyle === 'check' && note.checkItems?.length
+        ? note.checkItems.map((i) => i.text).join('\n')
+        : note.body
+    setEditNoteBody(initialBody)
   }
 
   const commitNoteEdit = async (note: QuickNote) => {
-    const cleanTitle = editNoteTitle.trim()
-    const cleanBody = editNoteBody.trim()
+    const cleanTitle = editNoteTitle.trim() || 'Nota rápida'
+    const rawBody = editNoteBody.trim()
     setEditingNoteId(null)
 
-    if (cleanTitle === note.title && cleanBody === note.body) return
+    const isCheckMode = note.formatStyle === 'check'
+    const nextCheckItems = isCheckMode ? parseLinesToChecks(rawBody) : note.checkItems || []
+    const nextBody = isCheckMode ? '' : rawBody
 
     const updated: QuickNote = {
       ...note,
       title: cleanTitle,
-      body: cleanBody,
+      body: nextBody,
+      checkItems: nextCheckItems,
+      expanded: true,
       updatedAt: new Date().toISOString(),
     }
 
@@ -403,8 +500,10 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
       await supabase
         .from('quick_notes')
         .update({
-          title: updated.title || null,
-          body: updated.body,
+          title: updated.title,
+          body: isCheckMode
+            ? nextCheckItems.map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`).join('\n')
+            : updated.body,
           updated_at: updated.updatedAt,
         })
         .eq('id', note.id)
@@ -423,20 +522,6 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
       await supabase
         .from('quick_notes')
         .update({ pinned: updated.pinned, updated_at: updated.updatedAt })
-        .eq('id', note.id)
-    }
-  }
-
-  const toggleNoteFlag = async (note: QuickNote) => {
-    const updated = { ...note, flagged: !note.flagged, updatedAt: new Date().toISOString() }
-    const next = notes.map((n) => (n.id === note.id ? updated : n))
-    setNotes(next)
-    persistLocalCache(next, lists)
-
-    if (userId) {
-      await supabase
-        .from('quick_notes')
-        .update({ flagged: updated.flagged, updated_at: updated.updatedAt })
         .eq('id', note.id)
     }
   }
@@ -554,8 +639,8 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
 
   const sortedNotes = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned))
   const isExpanded = visible && !closing && entered
-  const sweepX = Math.max(-220, Math.min(220, originOffset.x * 0.72))
-  const sweepY = Math.max(-280, Math.min(240, originOffset.y * 0.68))
+  const sweepX = Math.max(-180, Math.min(180, originOffset.x * 0.55))
+  const sweepY = Math.max(-220, Math.min(140, originOffset.y * 0.5))
 
   const modalNode = (
     <div
@@ -566,7 +651,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         opacity: isExpanded ? 1 : 0,
         transition: `opacity ${closing ? CLOSE_ANIM_MS : 240}ms ease-out`,
       }}
-      className="isolate bg-black/75 backdrop-blur-md flex items-end md:items-center justify-center px-3 pt-3 pb-4"
+      className="isolate bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
       onClick={triggerClose}
     >
       <div
@@ -575,12 +660,12 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
           transformOrigin: '88% 12%',
           transform: isExpanded
             ? 'translate3d(0, 0, 0) scale(1)'
-            : `translate3d(${sweepX}px, ${sweepY}px, 0) scale(0.32)`,
+            : `translate3d(${sweepX}px, ${sweepY}px, 0) scale(0.45)`,
           opacity: isExpanded ? 1 : 0,
           transition: `transform ${closing ? CLOSE_ANIM_MS : OPEN_ANIM_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${closing ? 180 : 220}ms ease-out`,
           willChange: 'transform, opacity',
         }}
-        className="ios-glass-modal w-full max-w-xl rounded-3xl p-5 pb-24 md:pb-5 max-h-[85dvh] overflow-y-auto overscroll-contain space-y-4 text-white"
+        className="ios-glass-modal w-full max-w-xl rounded-3xl p-5 max-h-[84dvh] overflow-y-auto overscroll-contain space-y-4 text-white"
       >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-lg font-medium">Notas y listas</h3>
@@ -598,7 +683,8 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
           options={tabOptions}
           value={tab}
           onChange={setTab}
-          className="grid grid-cols-2 w-full"
+          stretch
+          className="grid-cols-2 w-full"
         />
 
         {tab === 'notes' ? (
@@ -615,7 +701,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                 className="w-full bg-white/[0.06] rounded-xl px-3 py-2 text-base outline-none border border-white/10"
               />
 
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex bg-white/[0.06] border border-white/10 p-0.5 rounded-xl">
                   <button
                     type="button"
@@ -637,7 +723,33 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                   </button>
                 </div>
 
-                {noteMode === 'pencil' && (
+                {noteMode === 'text' ? (
+                  <div className="inline-flex items-center gap-1 bg-white/[0.05] border border-white/10 p-0.5 rounded-xl">
+                    {(
+                      [
+                        { id: 'plain', label: 'Aa', title: 'Texto normal' },
+                        { id: 'check', label: '✓', title: 'Lista con check' },
+                        { id: 'bullet', label: '•', title: 'Viñeta punto' },
+                        { id: 'star', label: '*', title: 'Viñeta asterisco' },
+                        { id: 'dash', label: '-', title: 'Viñeta guion' },
+                      ] as const
+                    ).map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        title={fmt.title}
+                        onClick={() => handleFormatChange(fmt.id)}
+                        className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors ${
+                          noteFormat === fmt.id
+                            ? 'bg-amber-400 text-zinc-950'
+                            : 'text-zinc-300 hover:text-white'
+                        }`}
+                      >
+                        {fmt.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -681,14 +793,18 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                     onPointerUp={commitCanvasStroke}
                     onPointerCancel={commitCanvasStroke}
                     style={{ touchAction: 'none' }}
-                    className="w-full h-[210px] block cursor-crosshair"
+                    className="w-full h-[200px] block cursor-crosshair"
                   />
                 </div>
               ) : (
                 <textarea
                   value={noteBody}
                   onChange={(e) => setNoteBody(e.target.value)}
-                  placeholder="Desarrolla aquí tu nota rápida..."
+                  placeholder={
+                    noteFormat === 'check'
+                      ? 'Una línea por ítem (ej. Pera, Manzana, Naranja)...'
+                      : 'Escribe tu nota o una línea por elemento...'
+                  }
                   rows={4}
                   className="w-full bg-white/[0.06] rounded-xl px-3 py-2.5 text-base outline-none border border-white/10 resize-none"
                 />
@@ -711,28 +827,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNoteFlagged(!noteFlagged)}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition-colors ${
-                    noteFlagged
-                      ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
-                      : 'bg-white/[0.05] border-white/10 text-zinc-300'
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full flex items-center justify-center border text-[10px] ${
-                      noteFlagged
-                        ? 'bg-amber-400 border-amber-400 text-black font-bold'
-                        : 'border-zinc-500 text-transparent'
-                    }`}
-                  >
-                    ✓
-                  </span>
-                  Checkmark
-                </button>
-
+              <div className="flex justify-end">
                 <button
                   type="submit"
                   className="bg-white/95 text-zinc-950 text-xs font-medium px-4 py-2 rounded-xl"
@@ -749,111 +844,162 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
             ) : (
               <div className="space-y-2.5">
                 {sortedNotes.map((note) => {
+                  const isOpen = Boolean(note.expanded)
                   const isEditing = editingNoteId === note.id
+                  const checkItems = note.checkItems || []
+                  const checkedCount = checkItems.filter((i) => i.checked).length
+
                   return (
                     <div
                       key={note.id}
-                      className={`ios-glass-card rounded-2xl p-3.5 flex items-start justify-between gap-3 ${
+                      className={`ios-glass-card rounded-2xl overflow-hidden ${
                         note.pinned ? 'border-amber-400/40' : ''
                       }`}
                     >
-                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className="flex items-center justify-between px-4 py-3 bg-white/[0.04]">
                         <button
                           type="button"
-                          onClick={() => toggleNoteFlag(note)}
-                          title="Checkmark"
-                          className={`mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
-                            note.flagged
-                              ? 'bg-amber-400 border-amber-400 text-black text-[11px] font-bold'
-                              : 'border-zinc-500 text-transparent hover:border-zinc-300'
-                          }`}
+                          onClick={() => toggleExpandNote(note.id)}
+                          className="flex items-center gap-2 text-left flex-1 min-w-0"
                         >
-                          ✓
+                          <span className="text-xs text-zinc-400">
+                            {isOpen ? '▾' : '▸'}
+                          </span>
+                          <span className="text-sm font-medium text-zinc-100 truncate">
+                            {note.title || 'Nota rápida'}
+                          </span>
+                          {checkItems.length > 0 && (
+                            <span className="text-[11px] text-zinc-400 shrink-0">
+                              ({checkedCount}/{checkItems.length})
+                            </span>
+                          )}
                         </button>
-
-                        {isEditing ? (
-                          <div className="flex-1 space-y-2 min-w-0">
-                            <input
-                              type="text"
-                              value={editNoteTitle}
-                              onChange={(e) => setEditNoteTitle(e.target.value)}
-                              placeholder="Título"
-                              className="w-full bg-white/[0.06] border border-white/15 rounded-lg px-2.5 py-1.5 text-base outline-none"
-                            />
-                            <textarea
-                              value={editNoteBody}
-                              onChange={(e) => setEditNoteBody(e.target.value)}
-                              rows={3}
-                              className="w-full bg-white/[0.06] border border-white/15 rounded-lg px-2.5 py-1.5 text-base outline-none resize-none"
-                            />
-                            <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setEditingNoteId(null)}
-                                className="text-xs text-zinc-400 px-2.5 py-1"
-                              >
-                                Cancelar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => commitNoteEdit(note)}
-                                className="text-xs bg-white/95 text-zinc-950 font-medium px-3 py-1 rounded-lg"
-                              >
-                                Listo
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            onClick={() => startEditingNote(note)}
-                            className="min-w-0 flex-1 space-y-1.5 cursor-text"
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleNotePin(note)}
+                            className={`text-xs px-2 py-1 rounded-lg ${
+                              note.pinned
+                                ? 'text-amber-300 bg-amber-400/15'
+                                : 'text-zinc-400 hover:text-zinc-200'
+                            }`}
+                            title={note.pinned ? 'Desfijar' : 'Fijar arriba'}
                           >
-                            {note.title && (
-                              <p className="text-sm font-medium text-zinc-100 break-words">
-                                {note.title}
-                              </p>
-                            )}
-                            {note.body && (
-                              <p className="text-xs text-zinc-300 whitespace-pre-wrap break-words">
-                                {note.body}
-                              </p>
-                            )}
-                            {note.drawingDataUrl && (
-                              <img
-                                src={note.drawingDataUrl}
-                                alt="Nota escrita a mano"
-                                className="w-full max-h-36 object-contain rounded-lg bg-zinc-950/60 border border-white/10 p-1"
-                              />
-                            )}
-                            {!note.title && !note.body && !note.drawingDataUrl && (
-                              <p className="text-xs text-zinc-400 italic">Toca para escribir...</p>
-                            )}
-                          </div>
-                        )}
+                            {note.pinned ? 'Fijada' : 'Fijar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteNote(note.id)}
+                            className="text-xs text-zinc-400 hover:text-red-400 px-1.5 py-1"
+                            title="Eliminar"
+                          >
+                            ✕
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => toggleNotePin(note)}
-                          className={`text-xs px-2 py-1 rounded-lg ${
-                            note.pinned
-                              ? 'text-amber-300 bg-amber-400/15'
-                              : 'text-zinc-400 hover:text-zinc-200'
-                          }`}
-                          title={note.pinned ? 'Desfijar' : 'Fijar arriba'}
-                        >
-                          {note.pinned ? 'Fijada' : 'Fijar'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteNote(note.id)}
-                          className="text-xs text-zinc-400 hover:text-red-400 px-1.5 py-1"
-                          title="Eliminar"
-                        >
-                          ✕
-                        </button>
-                      </div>
+                      {isOpen && (
+                        <div className="p-3.5 space-y-2.5">
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <input
+                                type="text"
+                                value={editNoteTitle}
+                                onChange={(e) => setEditNoteTitle(e.target.value)}
+                                placeholder="Título"
+                                className="w-full bg-white/[0.06] border border-white/15 rounded-lg px-2.5 py-1.5 text-base outline-none"
+                              />
+                              <textarea
+                                value={editNoteBody}
+                                onChange={(e) => setEditNoteBody(e.target.value)}
+                                rows={4}
+                                className="w-full bg-white/[0.06] border border-white/15 rounded-lg px-2.5 py-1.5 text-base outline-none resize-none"
+                              />
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingNoteId(null)}
+                                  className="text-xs text-zinc-400 px-2.5 py-1"
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => commitNoteEdit(note)}
+                                  className="text-xs bg-white/95 text-zinc-950 font-medium px-3 py-1 rounded-lg"
+                                >
+                                  Listo
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              {checkItems.length > 0 && (
+                                <div className="space-y-1.5">
+                                  {checkItems.map((it) => (
+                                    <button
+                                      key={it.id}
+                                      type="button"
+                                      onClick={() => toggleNoteCheckItem(note.id, it.id)}
+                                      className="w-full flex items-center gap-2.5 text-left py-0.5"
+                                    >
+                                      <span
+                                        className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                                          it.checked
+                                            ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
+                                            : 'border-zinc-500 text-transparent'
+                                        }`}
+                                      >
+                                        ✓
+                                      </span>
+                                      <span
+                                        className={`text-sm ${
+                                          it.checked ? 'line-through text-zinc-500' : 'text-zinc-200'
+                                        }`}
+                                      >
+                                        {it.text}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {note.body && (
+                                <p className="text-sm text-zinc-300 whitespace-pre-wrap break-words">
+                                  {note.body}
+                                </p>
+                              )}
+
+                              {note.drawingDataUrl && (
+                                <img
+                                  src={note.drawingDataUrl}
+                                  alt="Nota escrita a mano"
+                                  className="w-full max-h-36 object-contain rounded-lg bg-zinc-950/60 border border-white/10 p-1"
+                                />
+                              )}
+
+                              <div className="flex items-center gap-3 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingNote(note)}
+                                  className="text-xs text-zinc-400 hover:text-zinc-200"
+                                >
+                                  Editar texto
+                                </button>
+                                {note.body && (
+                                  <button
+                                    type="button"
+                                    onClick={() => convertNoteToChecklist(note.id)}
+                                    className="text-xs text-amber-300 hover:text-amber-200"
+                                  >
+                                    Convertir a checklist
+                                  </button>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )
                 })}
