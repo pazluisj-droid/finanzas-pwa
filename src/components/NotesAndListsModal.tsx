@@ -101,6 +101,36 @@ function parseLinesToChecks(
     }))
 }
 
+function applyFormatToText(
+  currentText: string,
+  currentFormat: NoteFormatStyle,
+  targetFormat: Exclude<NoteFormatStyle, 'plain'>
+): { nextFormat: NoteFormatStyle; nextText: string; nextChecks?: NoteCheckEntry[] } {
+  const isTurningOff = currentFormat === targetFormat
+
+  if (isTurningOff) {
+    return {
+      nextFormat: 'plain',
+      nextText: stripLinePrefixes(currentText),
+      nextChecks: [],
+    }
+  }
+
+  if (targetFormat === 'check') {
+    const parsed = parseLinesToChecks(currentText)
+    return {
+      nextFormat: 'check',
+      nextText: parsed.map((c) => c.text).join('\n'),
+      nextChecks: parsed,
+    }
+  }
+
+  return {
+    nextFormat: targetFormat,
+    nextText: applyPrefixToLines(currentText, targetFormat),
+  }
+}
+
 export default function NotesAndListsModal({ open, onClose, anchorRect }: Props) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -129,9 +159,12 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [noteMode, setNoteMode] = useState<'text' | 'pencil'>('text')
   const [pencilTool, setPencilTool] = useState<'pen' | 'eraser'>('pen')
   const [noteDrawing, setNoteDrawing] = useState<string | null>(null)
+
+  // Edición de notas guardadas
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
   const [editNoteTitle, setEditNoteTitle] = useState('')
   const [editNoteBody, setEditNoteBody] = useState('')
+  const [editNoteFormat, setEditNoteFormat] = useState<NoteFormatStyle>('plain')
   const [editingNoteCheckKey, setEditingNoteCheckKey] = useState<string | null>(null)
   const [editNoteCheckText, setEditNoteCheckText] = useState('')
 
@@ -644,11 +677,20 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const startEditingNote = (note: QuickNote) => {
     setEditingNoteId(note.id)
     setEditNoteTitle(note.title)
+    const initialFormat: NoteFormatStyle =
+      note.formatStyle || (note.checkItems?.length ? 'check' : 'plain')
+    setEditNoteFormat(initialFormat)
     const initialBody =
-      note.formatStyle === 'check' && note.checkItems?.length
+      initialFormat === 'check' && note.checkItems?.length
         ? note.checkItems.map((i) => i.text).join('\n')
         : note.body
     setEditNoteBody(initialBody)
+  }
+
+  const handleEditFormatToggle = (targetFormat: Exclude<NoteFormatStyle, 'plain'>) => {
+    const result = applyFormatToText(editNoteBody, editNoteFormat, targetFormat)
+    setEditNoteFormat(result.nextFormat)
+    setEditNoteBody(result.nextText)
   }
 
   const commitNoteEdit = async (note: QuickNote) => {
@@ -656,16 +698,21 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     const rawBody = editNoteBody.trim()
     setEditingNoteId(null)
 
-    const isCheckMode = note.formatStyle === 'check'
+    const isCheckMode = editNoteFormat === 'check'
     const nextCheckItems = isCheckMode
       ? parseLinesToChecks(rawBody, note.checkItems)
-      : note.checkItems || []
-    const nextBody = isCheckMode ? '' : rawBody
+      : []
+    const nextBody = isCheckMode
+      ? ''
+      : editNoteFormat === 'plain'
+        ? stripLinePrefixes(rawBody)
+        : applyPrefixToLines(rawBody, editNoteFormat)
 
     const updated: QuickNote = {
       ...note,
       title: cleanTitle,
       body: nextBody,
+      formatStyle: editNoteFormat,
       checkItems: nextCheckItems,
       expanded: true,
       updatedAt: new Date().toISOString(),
@@ -1228,6 +1275,46 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                                 placeholder="Título"
                                 className="w-full bg-white/[0.06] border border-white/15 rounded-lg px-2.5 py-1.5 text-base outline-none"
                               />
+                              <div className="inline-flex items-center gap-1 bg-white/[0.05] border border-white/10 p-0.5 rounded-xl">
+                                {(
+                                  [
+                                    {
+                                      id: 'check',
+                                      label: '✓',
+                                      title: 'Checklist (toca de nuevo para quitar)',
+                                    },
+                                    {
+                                      id: 'bullet',
+                                      label: '•',
+                                      title: 'Viñeta punto (toca de nuevo para quitar)',
+                                    },
+                                    {
+                                      id: 'star',
+                                      label: '*',
+                                      title: 'Viñeta asterisco (toca de nuevo para quitar)',
+                                    },
+                                    {
+                                      id: 'dash',
+                                      label: '-',
+                                      title: 'Viñeta guion (toca de nuevo para quitar)',
+                                    },
+                                  ] as const
+                                ).map((fmt) => (
+                                  <button
+                                    key={fmt.id}
+                                    type="button"
+                                    title={fmt.title}
+                                    onClick={() => handleEditFormatToggle(fmt.id)}
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                                      editNoteFormat === fmt.id
+                                        ? 'bg-amber-400 text-zinc-950'
+                                        : 'text-zinc-300 hover:text-white'
+                                    }`}
+                                  >
+                                    {fmt.label}
+                                  </button>
+                                ))}
+                              </div>
                               <textarea
                                 value={editNoteBody}
                                 onChange={(e) => setEditNoteBody(e.target.value)}
