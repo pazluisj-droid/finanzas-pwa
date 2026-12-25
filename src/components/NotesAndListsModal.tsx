@@ -64,7 +64,10 @@ function stripLinePrefixes(rawText: string): string {
     .join('\n')
 }
 
-function applyPrefixToLines(rawText: string, style: Exclude<NoteFormatStyle, 'plain' | 'check'>): string {
+function applyPrefixToLines(
+  rawText: string,
+  style: Exclude<NoteFormatStyle, 'plain' | 'check'>
+): string {
   const prefix = style === 'bullet' ? '• ' : style === 'star' ? '* ' : '- '
   return rawText
     .split('\n')
@@ -76,7 +79,10 @@ function applyPrefixToLines(rawText: string, style: Exclude<NoteFormatStyle, 'pl
     .join('\n')
 }
 
-function parseLinesToChecks(rawText: string, existingChecks: NoteCheckEntry[] = []): NoteCheckEntry[] {
+function parseLinesToChecks(
+  rawText: string,
+  existingChecks: NoteCheckEntry[] = []
+): NoteCheckEntry[] {
   return rawText
     .split('\n')
     .map((line) => {
@@ -88,7 +94,10 @@ function parseLinesToChecks(rawText: string, existingChecks: NoteCheckEntry[] = 
     .map(({ checkedMatch, cleaned }, idx) => ({
       id: existingChecks[idx]?.id || uid(),
       text: cleaned,
-      checked: existingChecks[idx]?.text === cleaned ? existingChecks[idx].checked : checkedMatch,
+      checked:
+        existingChecks[idx]?.text === cleaned
+          ? existingChecks[idx].checked
+          : checkedMatch,
     }))
 }
 
@@ -97,7 +106,10 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [visible, setVisible] = useState(false)
   const [closing, setClosing] = useState(false)
   const [entered, setEntered] = useState(false)
-  const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({ x: 140, y: -220 })
+  const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({
+    x: 140,
+    y: -220,
+  })
 
   const closeTimerRef = useRef<number | null>(null)
   const enterRafRef = useRef<number | null>(null)
@@ -112,12 +124,16 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [noteFormat, setNoteFormat] = useState<NoteFormatStyle>('plain')
   const [draftChecks, setDraftChecks] = useState<NoteCheckEntry[]>([])
   const [newCheckLine, setNewCheckLine] = useState('')
+  const [editingDraftCheckId, setEditingDraftCheckId] = useState<string | null>(null)
+  const [editDraftCheckText, setEditDraftCheckText] = useState('')
   const [noteMode, setNoteMode] = useState<'text' | 'pencil'>('text')
   const [pencilTool, setPencilTool] = useState<'pen' | 'eraser'>('pen')
   const [noteDrawing, setNoteDrawing] = useState<string | null>(null)
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
   const [editNoteTitle, setEditNoteTitle] = useState('')
   const [editNoteBody, setEditNoteBody] = useState('')
+  const [editingNoteCheckKey, setEditingNoteCheckKey] = useState<string | null>(null)
+  const [editNoteCheckText, setEditNoteCheckText] = useState('')
 
   // Canvas Apple Pencil
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -219,7 +235,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
 
       if (active) {
         if (Array.isArray(cachedNotes)) {
-          setNotes(cachedNotes.map((n, idx) => ({ ...n, expanded: n.expanded ?? idx === 0 })))
+          setNotes(
+            cachedNotes.map((n, idx) => ({ ...n, expanded: n.expanded ?? idx === 0 }))
+          )
         }
         if (Array.isArray(cachedLists)) setLists(cachedLists)
       }
@@ -370,7 +388,6 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setNoteDrawing(null)
   }
 
-  // Toggle reversible sin duplicar vistas
   const handleFormatToggle = (targetFormat: Exclude<NoteFormatStyle, 'plain'>) => {
     const isTurningOff = noteFormat === targetFormat
 
@@ -380,6 +397,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         setNoteBody(plainFromChecks || stripLinePrefixes(noteBody))
         setDraftChecks([])
         setNewCheckLine('')
+        setEditingDraftCheckId(null)
       } else {
         setNoteBody((prev) => stripLinePrefixes(prev))
       }
@@ -392,6 +410,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
       setDraftChecks(parsed)
       setNoteBody('')
       setNewCheckLine('')
+      setEditingDraftCheckId(null)
       setNoteFormat('check')
       return
     }
@@ -402,6 +421,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         : noteBody
     setDraftChecks([])
     setNewCheckLine('')
+    setEditingDraftCheckId(null)
     setNoteBody(applyPrefixToLines(sourceText, targetFormat))
     setNoteFormat(targetFormat)
   }
@@ -419,8 +439,36 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     )
   }
 
+  const startEditingDraftCheck = (item: NoteCheckEntry) => {
+    setEditingDraftCheckId(item.id)
+    setEditDraftCheckText(item.text)
+  }
+
+  const commitDraftCheckEdit = (id: string) => {
+    const clean = editDraftCheckText.trim()
+    setEditingDraftCheckId(null)
+    if (!clean) return
+    setDraftChecks((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, text: clean } : c))
+    )
+  }
+
   const removeDraftCheck = (id: string) => {
+    if (editingDraftCheckId === id) setEditingDraftCheckId(null)
     setDraftChecks((prev) => prev.filter((c) => c.id !== id))
+  }
+
+  const syncNoteChecksToCloud = async (note: QuickNote, nextChecks: NoteCheckEntry[]) => {
+    if (!userId) return
+    await supabase
+      .from('quick_notes')
+      .update({
+        body: nextChecks
+          .map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`)
+          .join('\n'),
+        updated_at: note.updatedAt,
+      })
+      .eq('id', note.id)
   }
 
   const handleAddNote = async (e: React.FormEvent) => {
@@ -462,6 +510,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setNoteBody('')
     setDraftChecks([])
     setNewCheckLine('')
+    setEditingDraftCheckId(null)
     setNoteFormat('plain')
     setNoteDrawing(null)
     setNoteMode('text')
@@ -472,7 +521,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         user_id: userId,
         title: newNote.title,
         body: isCheckMode
-          ? resolvedChecks.map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`).join('\n')
+          ? resolvedChecks
+              .map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`)
+              .join('\n')
           : newNote.body,
         drawing_data_url: newNote.drawingDataUrl,
         pinned: newNote.pinned,
@@ -505,18 +556,69 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     })
   }
 
-  const toggleNoteCheckItem = (noteId: string, itemId: string) => {
-    setNotes((prev) => {
-      const next = prev.map((n) => {
-        if (n.id !== noteId) return n
-        const items = (n.checkItems || []).map((it) =>
-          it.id === itemId ? { ...it, checked: !it.checked } : it
-        )
-        return { ...n, checkItems: items, updatedAt: new Date().toISOString() }
-      })
-      persistLocalCache(next, lists)
-      return next
+  const toggleNoteCheckItem = async (noteId: string, itemId: string) => {
+    let targetNote: QuickNote | null = null
+    let nextChecks: NoteCheckEntry[] = []
+
+    const next = notes.map((n) => {
+      if (n.id !== noteId) return n
+      nextChecks = (n.checkItems || []).map((it) =>
+        it.id === itemId ? { ...it, checked: !it.checked } : it
+      )
+      targetNote = {
+        ...n,
+        checkItems: nextChecks,
+        updatedAt: new Date().toISOString(),
+      }
+      return targetNote
     })
+
+    setNotes(next)
+    persistLocalCache(next, lists)
+    if (targetNote) {
+      await syncNoteChecksToCloud(targetNote, nextChecks)
+    }
+  }
+
+  const startEditingNoteCheck = (noteId: string, item: NoteCheckEntry) => {
+    setEditingNoteCheckKey(`${noteId}:${item.id}`)
+    setEditNoteCheckText(item.text)
+  }
+
+  const commitNoteCheckEdit = async (note: QuickNote, itemId: string) => {
+    const clean = editNoteCheckText.trim()
+    setEditingNoteCheckKey(null)
+    if (!clean) return
+
+    const current = (note.checkItems || []).find((i) => i.id === itemId)
+    if (!current || current.text === clean) return
+
+    const nextChecks = (note.checkItems || []).map((it) =>
+      it.id === itemId ? { ...it, text: clean } : it
+    )
+    const updated: QuickNote = {
+      ...note,
+      checkItems: nextChecks,
+      updatedAt: new Date().toISOString(),
+    }
+
+    const next = notes.map((n) => (n.id === note.id ? updated : n))
+    setNotes(next)
+    persistLocalCache(next, lists)
+    await syncNoteChecksToCloud(updated, nextChecks)
+  }
+
+  const deleteNoteCheckItem = async (note: QuickNote, itemId: string) => {
+    const nextChecks = (note.checkItems || []).filter((it) => it.id !== itemId)
+    const updated: QuickNote = {
+      ...note,
+      checkItems: nextChecks,
+      updatedAt: new Date().toISOString(),
+    }
+    const next = notes.map((n) => (n.id === note.id ? updated : n))
+    setNotes(next)
+    persistLocalCache(next, lists)
+    await syncNoteChecksToCloud(updated, nextChecks)
   }
 
   const convertNoteToChecklist = (noteId: string) => {
@@ -555,7 +657,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setEditingNoteId(null)
 
     const isCheckMode = note.formatStyle === 'check'
-    const nextCheckItems = isCheckMode ? parseLinesToChecks(rawBody, note.checkItems) : note.checkItems || []
+    const nextCheckItems = isCheckMode
+      ? parseLinesToChecks(rawBody, note.checkItems)
+      : note.checkItems || []
     const nextBody = isCheckMode ? '' : rawBody
 
     const updated: QuickNote = {
@@ -577,7 +681,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         .update({
           title: updated.title,
           body: isCheckMode
-            ? nextCheckItems.map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`).join('\n')
+            ? nextCheckItems
+                .map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`)
+                .join('\n')
             : updated.body,
           updated_at: updated.updatedAt,
         })
@@ -586,7 +692,11 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   }
 
   const toggleNotePin = async (note: QuickNote) => {
-    const updated = { ...note, pinned: !note.pinned, updatedAt: new Date().toISOString() }
+    const updated = {
+      ...note,
+      pinned: !note.pinned,
+      updatedAt: new Date().toISOString(),
+    }
     const next = notes
       .map((n) => (n.id === note.id ? updated : n))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned))
@@ -639,7 +749,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   }
 
   const syncListItems = async (listId: string, nextItems: ShoppingItem[]) => {
-    const nextLists = lists.map((l) => (l.id === listId ? { ...l, items: nextItems } : l))
+    const nextLists = lists.map((l) =>
+      l.id === listId ? { ...l, items: nextItems } : l
+    )
     setLists(nextLists)
     persistLocalCache(notes, nextLists)
 
@@ -737,7 +849,11 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
             ? 'translate3d(0, 0, 0) scale(1)'
             : `translate3d(${sweepX}px, ${sweepY}px, 0) scale(0.45)`,
           opacity: isExpanded ? 1 : 0,
-          transition: `transform ${closing ? CLOSE_ANIM_MS : OPEN_ANIM_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${closing ? 180 : 220}ms ease-out`,
+          transition: `transform ${
+            closing ? CLOSE_ANIM_MS : OPEN_ANIM_MS
+          }ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${
+            closing ? 180 : 220
+          }ms ease-out`,
           willChange: 'transform, opacity',
         }}
         className="ios-glass-modal w-full max-w-xl rounded-3xl p-5 max-h-[84dvh] overflow-y-auto overscroll-contain space-y-4 text-white"
@@ -753,7 +869,6 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
           </button>
         </div>
 
-        {/* Pestañas 50/50 exactas sin depender de medición tardía */}
         <div
           role="tablist"
           aria-label="Sección de notas y listas"
@@ -805,7 +920,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                     type="button"
                     onClick={() => setNoteMode('text')}
                     className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      noteMode === 'text' ? 'bg-white/95 text-zinc-950' : 'text-zinc-300'
+                      noteMode === 'text'
+                        ? 'bg-white/95 text-zinc-950'
+                        : 'text-zinc-300'
                     }`}
                   >
                     Texto
@@ -814,7 +931,9 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                     type="button"
                     onClick={() => setNoteMode('pencil')}
                     className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                      noteMode === 'pencil' ? 'bg-white/95 text-zinc-950' : 'text-zinc-300'
+                      noteMode === 'pencil'
+                        ? 'bg-white/95 text-zinc-950'
+                        : 'text-zinc-300'
                     }`}
                   >
                     Apple Pencil
@@ -825,10 +944,26 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                   <div className="inline-flex items-center gap-1 bg-white/[0.05] border border-white/10 p-0.5 rounded-xl">
                     {(
                       [
-                        { id: 'check', label: '✓', title: 'Convertir en checklist (toca de nuevo para quitar)' },
-                        { id: 'bullet', label: '•', title: 'Viñeta punto (toca de nuevo para quitar)' },
-                        { id: 'star', label: '*', title: 'Viñeta asterisco (toca de nuevo para quitar)' },
-                        { id: 'dash', label: '-', title: 'Viñeta guion (toca de nuevo para quitar)' },
+                        {
+                          id: 'check',
+                          label: '✓',
+                          title: 'Checklist (toca de nuevo para quitar)',
+                        },
+                        {
+                          id: 'bullet',
+                          label: '•',
+                          title: 'Viñeta punto (toca de nuevo para quitar)',
+                        },
+                        {
+                          id: 'star',
+                          label: '*',
+                          title: 'Viñeta asterisco (toca de nuevo para quitar)',
+                        },
+                        {
+                          id: 'dash',
+                          label: '-',
+                          title: 'Viñeta guion (toca de nuevo para quitar)',
+                        },
                       ] as const
                     ).map((fmt) => (
                       <button
@@ -921,42 +1056,66 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                     <p className="text-xs text-zinc-400 py-1">Sin ítems en la lista.</p>
                   ) : (
                     <div className="space-y-1.5">
-                      {draftChecks.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg hover:bg-white/[0.04]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => toggleDraftCheck(item.id)}
-                            className="flex items-center gap-2.5 text-left flex-1 min-w-0"
+                      {draftChecks.map((item) => {
+                        const isEditingDraft = editingDraftCheckId === item.id
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg hover:bg-white/[0.04]"
                           >
-                            <span
-                              className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
-                                item.checked
-                                  ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
-                                  : 'border-zinc-500 text-transparent'
-                              }`}
+                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => toggleDraftCheck(item.id)}
+                                className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                                  item.checked
+                                    ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
+                                    : 'border-zinc-500 text-transparent'
+                                }`}
+                              >
+                                ✓
+                              </button>
+                              {isEditingDraft ? (
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editDraftCheckText}
+                                  onChange={(e) => setEditDraftCheckText(e.target.value)}
+                                  onBlur={() => commitDraftCheckEdit(item.id)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault()
+                                      commitDraftCheckEdit(item.id)
+                                    } else if (e.key === 'Escape') {
+                                      setEditingDraftCheckId(null)
+                                    }
+                                  }}
+                                  className="flex-1 bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-sm outline-none"
+                                />
+                              ) : (
+                                <span
+                                  onClick={() => startEditingDraftCheck(item)}
+                                  title="Toca para editar"
+                                  className={`text-sm break-words cursor-text flex-1 ${
+                                    item.checked
+                                      ? 'line-through text-zinc-500'
+                                      : 'text-zinc-200'
+                                  }`}
+                                >
+                                  {item.text}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeDraftCheck(item.id)}
+                              className="text-xs text-zinc-400 hover:text-red-400 px-1"
                             >
-                              ✓
-                            </span>
-                            <span
-                              className={`text-sm truncate ${
-                                item.checked ? 'line-through text-zinc-500' : 'text-zinc-200'
-                              }`}
-                            >
-                              {item.text}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeDraftCheck(item.id)}
-                            className="text-xs text-zinc-400 hover:text-red-400 px-1"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      ))}
+                              ✕
+                            </button>
+                          </div>
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -1096,31 +1255,78 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                             <>
                               {checkItems.length > 0 && (
                                 <div className="space-y-1.5">
-                                  {checkItems.map((it) => (
-                                    <button
-                                      key={it.id}
-                                      type="button"
-                                      onClick={() => toggleNoteCheckItem(note.id, it.id)}
-                                      className="w-full flex items-center gap-2.5 text-left py-0.5"
-                                    >
-                                      <span
-                                        className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
-                                          it.checked
-                                            ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
-                                            : 'border-zinc-500 text-transparent'
-                                        }`}
+                                  {checkItems.map((it) => {
+                                    const checkKey = `${note.id}:${it.id}`
+                                    const isEditingCheck =
+                                      editingNoteCheckKey === checkKey
+                                    return (
+                                      <div
+                                        key={it.id}
+                                        className="flex items-center justify-between gap-2 py-0.5 px-1"
                                       >
-                                        ✓
-                                      </span>
-                                      <span
-                                        className={`text-sm ${
-                                          it.checked ? 'line-through text-zinc-500' : 'text-zinc-200'
-                                        }`}
-                                      >
-                                        {it.text}
-                                      </span>
-                                    </button>
-                                  ))}
+                                        <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              toggleNoteCheckItem(note.id, it.id)
+                                            }
+                                            className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                                              it.checked
+                                                ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
+                                                : 'border-zinc-500 text-transparent'
+                                            }`}
+                                          >
+                                            ✓
+                                          </button>
+                                          {isEditingCheck ? (
+                                            <input
+                                              type="text"
+                                              autoFocus
+                                              value={editNoteCheckText}
+                                              onChange={(e) =>
+                                                setEditNoteCheckText(e.target.value)
+                                              }
+                                              onBlur={() =>
+                                                commitNoteCheckEdit(note, it.id)
+                                              }
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                  e.preventDefault()
+                                                  commitNoteCheckEdit(note, it.id)
+                                                } else if (e.key === 'Escape') {
+                                                  setEditingNoteCheckKey(null)
+                                                }
+                                              }}
+                                              className="flex-1 bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-sm outline-none"
+                                            />
+                                          ) : (
+                                            <span
+                                              onClick={() =>
+                                                startEditingNoteCheck(note.id, it)
+                                              }
+                                              title="Toca para editar"
+                                              className={`text-sm break-words cursor-text flex-1 ${
+                                                it.checked
+                                                  ? 'line-through text-zinc-500'
+                                                  : 'text-zinc-200'
+                                              }`}
+                                            >
+                                              {it.text}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            deleteNoteCheckItem(note, it.id)
+                                          }
+                                          className="text-xs text-zinc-400 hover:text-red-400 px-1.5"
+                                        >
+                                          ✕
+                                        </button>
+                                      </div>
+                                    )
+                                  })}
                                 </div>
                               )}
 
