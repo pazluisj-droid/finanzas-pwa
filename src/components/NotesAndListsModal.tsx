@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '@/lib/supabase'
 import SegmentedGlassControl from '@/components/SegmentedGlassControl'
@@ -49,6 +49,8 @@ const LISTS_CACHE_KEY = 'app_shopping_lists_cache_v1'
 const OPEN_ANIM_MS = 340
 const CLOSE_ANIM_MS = 250
 
+const PREFIX_REGEX = /^\s*(?:[-*•]|\[[ xX✓]?\])\s+/
+
 function uid() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID()
@@ -56,25 +58,39 @@ function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function parseLinesToChecks(rawText: string): NoteCheckEntry[] {
+function stripLinePrefixes(rawText: string): string {
   return rawText
     .split('\n')
-    .map((line) => line.replace(/^(\s*[-*•]\s+|\[\s*[xX✓]?\s*\]\s*)/, '').trim())
-    .filter(Boolean)
-    .map((text) => ({ id: uid(), text, checked: false }))
+    .map((line) => line.replace(PREFIX_REGEX, '').trim())
+    .join('\n')
 }
 
-function applyPrefixToLines(rawText: string, style: NoteFormatStyle): string {
-  if (!rawText.trim() || style === 'plain' || style === 'check') return rawText
+function applyPrefixToLines(rawText: string, style: Exclude<NoteFormatStyle, 'plain' | 'check'>): string {
   const prefix = style === 'bullet' ? '• ' : style === 'star' ? '* ' : '- '
   return rawText
     .split('\n')
     .map((line) => {
-      const cleaned = line.replace(/^(\s*([-*•])\s+)/, '').trim()
+      const cleaned = line.replace(PREFIX_REGEX, '').trim()
       if (!cleaned) return ''
       return `${prefix}${cleaned}`
     })
     .join('\n')
+}
+
+function parseLinesToChecks(rawText: string, existingChecks: NoteCheckEntry[] = []): NoteCheckEntry[] {
+  return rawText
+    .split('\n')
+    .map((line) => {
+      const checkedMatch = /^\s*\[([xX✓])\]\s+/.test(line)
+      const cleaned = line.replace(PREFIX_REGEX, '').trim()
+      return { checkedMatch, cleaned }
+    })
+    .filter(({ cleaned }) => cleaned.length > 0)
+    .map(({ checkedMatch, cleaned }, idx) => ({
+      id: existingChecks[idx]?.id || uid(),
+      text: cleaned,
+      checked: existingChecks[idx]?.text === cleaned ? existingChecks[idx].checked : checkedMatch,
+    }))
 }
 
 export default function NotesAndListsModal({ open, onClose, anchorRect }: Props) {
@@ -83,6 +99,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [closing, setClosing] = useState(false)
   const [entered, setEntered] = useState(false)
   const [originOffset, setOriginOffset] = useState<{ x: number; y: number }>({ x: 140, y: -220 })
+  const [tabsRenderKey, setTabsRenderKey] = useState(0)
 
   const closeTimerRef = useRef<number | null>(null)
   const enterRafRef = useRef<number | null>(null)
@@ -95,6 +112,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
   const [noteTitle, setNoteTitle] = useState('')
   const [noteBody, setNoteBody] = useState('')
   const [noteFormat, setNoteFormat] = useState<NoteFormatStyle>('plain')
+  const [draftChecks, setDraftChecks] = useState<NoteCheckEntry[]>([])
   const [noteMode, setNoteMode] = useState<'text' | 'pencil'>('text')
   const [pencilTool, setPencilTool] = useState<'pen' | 'eraser'>('pen')
   const [noteDrawing, setNoteDrawing] = useState<string | null>(null)
@@ -180,6 +198,16 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
       }, CLOSE_ANIM_MS)
     }
   }, [open, anchorRect])
+
+  // Fuerza una medición limpia de la pastilla una vez que el modal ya montó y está visible
+  useLayoutEffect(() => {
+    if (!visible) return
+    const timer = window.setTimeout(() => {
+      setTabsRenderKey((k) => k + 1)
+      window.dispatchEvent(new Event('resize'))
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [visible, tab])
 
   const persistLocalCache = (nextNotes: QuickNote[], nextLists: ShoppingList[]) => {
     try {
@@ -353,29 +381,68 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setNoteDrawing(null)
   }
 
-  const handleFormatChange = (nextFormat: NoteFormatStyle) => {
-    setNoteFormat(nextFormat)
-    if (nextFormat === 'bullet' || nextFormat === 'star' || nextFormat === 'dash') {
-      setNoteBody((prev) => applyPrefixToLines(prev, nextFormat))
+  // Toggle reversible: si ya está activo, quita el formato; si no, lo aplica a todo el contenido
+  const handleFormatToggle = (targetFormat: Exclude<NoteFormatStyle, 'plain'>) => {
+    const isTurningOff = noteFormat === targetFormat
+
+    if (isTurningOff) {
+      if (targetFormat === 'check') {
+        const plainFromChecks = draftChecks.map((c) => c.text).join('\n')
+        setNoteBody(plainFromChecks || stripLinePrefixes(noteBody))
+        setDraftChecks([])
+      } else {
+        setNoteBody((prev) => stripLinePrefixes(prev))
+      }
+      setNoteFormat('plain')
+      return
     }
+
+    if (targetFormat === 'check') {
+      const baseText =
+        noteFormat === 'check' && draftChecks.length > 0
+          ? draftChecks.map((c) => c.text).join('\n')
+          : noteBody
+      const parsed = parseLinesToChecks(baseText, draftChecks)
+      setDraftChecks(parsed)
+      setNoteBody(parsed.map((c) => c.text).join('\n'))
+      setNoteFormat('check')
+      return
+    }
+
+    const sourceText =
+      noteFormat === 'check' && draftChecks.length > 0
+        ? draftChecks.map((c) => c.text).join('\n')
+        : noteBody
+    setDraftChecks([])
+    setNoteBody(applyPrefixToLines(sourceText, targetFormat))
+    setNoteFormat(targetFormat)
+  }
+
+  const toggleDraftCheck = (id: string) => {
+    setDraftChecks((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, checked: !c.checked } : c))
+    )
   }
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanTitle = noteTitle.trim()
-    const rawBody = noteBody.trim()
-    if (!rawBody && !cleanTitle && !noteDrawing) return
-
     const isCheckMode = noteFormat === 'check'
-    const checkItems = isCheckMode ? parseLinesToChecks(rawBody) : []
-    const formattedBody = isCheckMode ? '' : applyPrefixToLines(rawBody, noteFormat)
+    const resolvedChecks = isCheckMode ? parseLinesToChecks(noteBody, draftChecks) : []
+    const formattedBody = isCheckMode
+      ? ''
+      : noteFormat === 'plain'
+        ? noteBody.trim()
+        : applyPrefixToLines(noteBody, noteFormat).trim()
+
+    if (!formattedBody && !cleanTitle && !noteDrawing && resolvedChecks.length === 0) return
 
     const newNote: QuickNote = {
       id: uid(),
       title: cleanTitle || 'Nota rápida',
       body: formattedBody,
       formatStyle: noteFormat,
-      checkItems,
+      checkItems: resolvedChecks,
       drawingDataUrl: noteDrawing,
       pinned: false,
       expanded: true,
@@ -387,6 +454,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     persistLocalCache(next, lists)
     setNoteTitle('')
     setNoteBody('')
+    setDraftChecks([])
     setNoteFormat('plain')
     setNoteDrawing(null)
     setNoteMode('text')
@@ -397,7 +465,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         user_id: userId,
         title: newNote.title,
         body: isCheckMode
-          ? checkItems.map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`).join('\n')
+          ? resolvedChecks.map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.text}`).join('\n')
           : newNote.body,
         drawing_data_url: newNote.drawingDataUrl,
         pinned: newNote.pinned,
@@ -480,7 +548,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
     setEditingNoteId(null)
 
     const isCheckMode = note.formatStyle === 'check'
-    const nextCheckItems = isCheckMode ? parseLinesToChecks(rawBody) : note.checkItems || []
+    const nextCheckItems = isCheckMode ? parseLinesToChecks(rawBody, note.checkItems) : note.checkItems || []
     const nextBody = isCheckMode ? '' : rawBody
 
     const updated: QuickNote = {
@@ -679,6 +747,7 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
         </div>
 
         <SegmentedGlassControl
+          key={tabsRenderKey}
           ariaLabel="Sección de notas y listas"
           options={tabOptions}
           value={tab}
@@ -727,19 +796,18 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                   <div className="inline-flex items-center gap-1 bg-white/[0.05] border border-white/10 p-0.5 rounded-xl">
                     {(
                       [
-                        { id: 'plain', label: 'Aa', title: 'Texto normal' },
-                        { id: 'check', label: '✓', title: 'Lista con check' },
-                        { id: 'bullet', label: '•', title: 'Viñeta punto' },
-                        { id: 'star', label: '*', title: 'Viñeta asterisco' },
-                        { id: 'dash', label: '-', title: 'Viñeta guion' },
+                        { id: 'check', label: '✓', title: 'Convertir en checklist (toca de nuevo para quitar)' },
+                        { id: 'bullet', label: '•', title: 'Viñeta punto (toca de nuevo para quitar)' },
+                        { id: 'star', label: '*', title: 'Viñeta asterisco (toca de nuevo para quitar)' },
+                        { id: 'dash', label: '-', title: 'Viñeta guion (toca de nuevo para quitar)' },
                       ] as const
                     ).map((fmt) => (
                       <button
                         key={fmt.id}
                         type="button"
                         title={fmt.title}
-                        onClick={() => handleFormatChange(fmt.id)}
-                        className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors ${
+                        onClick={() => handleFormatToggle(fmt.id)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                           noteFormat === fmt.id
                             ? 'bg-amber-400 text-zinc-950'
                             : 'text-zinc-300 hover:text-white'
@@ -796,15 +864,54 @@ export default function NotesAndListsModal({ open, onClose, anchorRect }: Props)
                     className="w-full h-[200px] block cursor-crosshair"
                   />
                 </div>
+              ) : noteFormat === 'check' ? (
+                <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                  <textarea
+                    value={noteBody}
+                    onChange={(e) => {
+                      const nextVal = e.target.value
+                      setNoteBody(nextVal)
+                      setDraftChecks((prev) => parseLinesToChecks(nextVal, prev))
+                    }}
+                    placeholder="Escribe una línea por artículo (ej. Pera, Manzana, Naranja)..."
+                    rows={3}
+                    className="w-full bg-white/[0.06] rounded-lg px-3 py-2 text-sm outline-none border border-white/10 resize-none"
+                  />
+                  {draftChecks.length > 0 && (
+                    <div className="space-y-1 pt-1">
+                      {draftChecks.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleDraftCheck(item.id)}
+                          className="w-full flex items-center gap-2.5 text-left px-1.5 py-1 rounded-lg hover:bg-white/[0.04]"
+                        >
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                              item.checked
+                                ? 'bg-emerald-400 border-emerald-400 text-black font-bold'
+                                : 'border-zinc-500 text-transparent'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                          <span
+                            className={`text-sm ${
+                              item.checked ? 'line-through text-zinc-500' : 'text-zinc-200'
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <textarea
                   value={noteBody}
                   onChange={(e) => setNoteBody(e.target.value)}
-                  placeholder={
-                    noteFormat === 'check'
-                      ? 'Una línea por ítem (ej. Pera, Manzana, Naranja)...'
-                      : 'Escribe tu nota o una línea por elemento...'
-                  }
+                  placeholder="Desarrolla tu nota aquí (una línea por elemento)..."
                   rows={4}
                   className="w-full bg-white/[0.06] rounded-xl px-3 py-2.5 text-base outline-none border border-white/10 resize-none"
                 />
