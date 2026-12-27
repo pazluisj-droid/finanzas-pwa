@@ -57,6 +57,7 @@ const FX_FEE_RATES: Record<FxPurchaseKind, number> = {
   MESA_CAMBIO: 0.0025,
 }
 
+const DEFAULT_USD_BANK_FEE_PCT = 1.5
 const TX_TABS: TxTab[] = ['gasto', 'ingreso', 'divisas']
 const OPEN_ANIM_MS = 380
 const CLOSE_ANIM_MS = 270
@@ -93,6 +94,20 @@ function sanitizeDecimalInput(raw: string): string {
 
 function stripAccountRolePrefix(rawName: string): string {
   return rawName.replace(/^\[(Banco|Efectivo|Billetera \/ Exchange|Tarjeta)\]\s*/i, '').trim()
+}
+
+function isUsdBankAccount(account?: Account): boolean {
+  if (!account) return false
+  if (normalizeCurrency(account.currency) !== 'USD') return false
+
+  const rawType = String((account as unknown as { type?: string; kind?: string }).type || (account as unknown as { kind?: string }).kind || '')
+    .trim()
+    .toLowerCase()
+
+  if (rawType === 'bank' || rawType === 'banco') return true
+  if (rawType === 'cash' || rawType === 'efectivo' || rawType === 'wallet') return false
+
+  return /^\[banco\]/i.test(account.name.trim())
 }
 
 function readExchangeRatesFromStorage(): ExchangeRates {
@@ -152,6 +167,11 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const [listening, setListening] = useState(false)
   const [saving, setSaving] = useState(false)
 
+  // Comisión por defecto en gastos desde cuentas bancarias en USD (editable por transacción)
+  const [usdBankFeeEnabled, setUsdBankFeeEnabled] = useState(false)
+  const [usdBankFeeInput, setUsdBankFeeInput] = useState('1,5')
+  const usdBankFeeEditedRef = useRef(false)
+
   const [fxKind, setFxKind] = useState<FxPurchaseKind>('INTERVENCION')
   const [fxUsdInput, setFxUsdInput] = useState('100')
   const [fxRateInput, setFxRateInput] = useState('')
@@ -164,6 +184,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
 
   const activeAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0]
   const activeCurrency = activeAccount ? normalizeCurrency(activeAccount.currency) : 'USD'
+  const activeIsUsdBank = isUsdBankAccount(activeAccount)
 
   const srcAccountObj = accounts.find((a) => a.id === sourceAccountId) || bsAccounts[0] || accounts[0]
   const dstAccountObj =
@@ -181,6 +202,12 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       window.cancelAnimationFrame(enterRafRef.current)
       enterRafRef.current = null
     }
+  }
+
+  const resetFeeState = () => {
+    setUsdBankFeeEnabled(false)
+    setUsdBankFeeInput('1,5')
+    usdBankFeeEditedRef.current = false
   }
 
   const openModal = () => {
@@ -277,6 +304,24 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
     }
   }, [open, accounts, selectedAccountId, sourceAccountId, destAccountId, bsAccounts, foreignAccounts])
 
+  // Sincroniza el 1,5% por defecto solo cuando es gasto en cuenta bancaria USD
+  useEffect(() => {
+    if (!open) return
+
+    if (txType === 'gasto' && activeIsUsdBank) {
+      setUsdBankFeeEnabled(true)
+      if (!usdBankFeeEditedRef.current) {
+        setUsdBankFeeInput('1,5')
+      }
+    } else {
+      setUsdBankFeeEnabled(false)
+      if (!activeIsUsdBank) {
+        usdBankFeeEditedRef.current = false
+        setUsdBankFeeInput('1,5')
+      }
+    }
+  }, [open, txType, activeAccount?.id, activeIsUsdBank])
+
   useEffect(() => {
     if (/\b(intervenci[oó]n|menudeo|mesa(\s+de)?\s*cambio|comprar\s+d[oó]lares|divisas?)\b/i.test(text)) {
       setTxType('divisas')
@@ -346,6 +391,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       setAmountInput('')
       setTxDate(getTodayIsoDate())
       setTxType('gasto')
+      resetFeeState()
       fxRateEditedRef.current = false
       closeModal()
       onSaved()
@@ -370,13 +416,33 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       if (!user) return
 
       const applyPm = txType === 'gasto' && isPagoMovil
-      const feeRate = PM_FEE_RATES[pmKind]
-      const feeAmount = applyPm ? Number((baseAmount * feeRate).toFixed(2)) : 0
-      const totalAmount = Number((baseAmount + feeAmount).toFixed(2))
-      const cleanConcept = text.trim() || (applyPm ? `Pago Móvil ${pmKind}` : txType === 'gasto' ? 'Gasto' : 'Ingreso')
-      const finalNote = applyPm
-        ? `[PM|kind=${pmKind}|base=${baseAmount}|fee=${feeAmount}|total=${totalAmount}|curr=${activeCurrency}] ${cleanConcept}`
-        : cleanConcept
+      const pmFeeRate = PM_FEE_RATES[pmKind]
+      const pmFeeAmount = applyPm ? Number((baseAmount * pmFeeRate).toFixed(2)) : 0
+
+      const applyUsdBankFee = txType === 'gasto' && usdBankFeeEnabled
+      const rawUsdFeePct = parseCommaNumber(usdBankFeeInput)
+      const usdFeePct = applyUsdBankFee ? Math.max(0, rawUsdFeePct) : 0
+      const usdFeeAmount = applyUsdBankFee ? Number((baseAmount * (usdFeePct / 100)).toFixed(2)) : 0
+
+      const totalFeeAmount = Number((pmFeeAmount + usdFeeAmount).toFixed(2))
+      const totalAmount = Number((baseAmount + totalFeeAmount).toFixed(2))
+
+      const defaultConcept = applyPm
+        ? `Pago Móvil ${pmKind}`
+        : txType === 'gasto'
+          ? 'Gasto'
+          : 'Ingreso'
+      const cleanConcept = text.trim() || defaultConcept
+
+      const tags: string[] = []
+      if (applyPm) {
+        tags.push(`PM|kind=${pmKind}|base=${baseAmount}|fee=${pmFeeAmount}|total=${totalAmount}|curr=${activeCurrency}`)
+      }
+      if (applyUsdBankFee && usdFeePct > 0) {
+        tags.push(`USD_FEE|pct=${usdFeePct}|base=${baseAmount}|fee=${usdFeeAmount}|total=${totalAmount}`)
+      }
+
+      const finalNote = tags.length > 0 ? `[${tags.join('][')}] ${cleanConcept}` : cleanConcept
 
       const { error: txError } = await supabase.from('transactions').insert({
         user_id: user.id,
@@ -401,6 +467,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
       setTxType('gasto')
       setIsPagoMovil(false)
       setPmKind('P2P')
+      resetFeeState()
       fxRateEditedRef.current = false
       closeModal()
       onSaved()
@@ -439,7 +506,15 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
   const applyPmPreview = txType === 'gasto' && isPagoMovil
   const pmFeePctLabel = pmKind === 'P2C' ? '1,5%' : '0,3%'
   const pmFeeAmount = applyPmPreview ? Number((baseAmountPreview * PM_FEE_RATES[pmKind]).toFixed(2)) : 0
-  const pmTotalAmount = Number((baseAmountPreview + pmFeeAmount).toFixed(2))
+
+  const applyUsdBankFeePreview = txType === 'gasto' && usdBankFeeEnabled
+  const usdFeePctPreview = applyUsdBankFeePreview ? Math.max(0, parseCommaNumber(usdBankFeeInput)) : 0
+  const usdFeeAmountPreview = applyUsdBankFeePreview
+    ? Number((baseAmountPreview * (usdFeePctPreview / 100)).toFixed(2))
+    : 0
+
+  const totalFeePreview = Number((pmFeeAmount + usdFeeAmountPreview).toFixed(2))
+  const finalAmountPreview = Number((baseAmountPreview + totalFeePreview).toFixed(2))
 
   const sweepTranslateX = Math.max(40, Math.min(220, originOffset.x * 0.72))
   const sweepTranslateY = Math.max(90, Math.min(340, originOffset.y * 0.78))
@@ -500,6 +575,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
             onClick={() => {
               setTxType('ingreso')
               setIsPagoMovil(false)
+              setUsdBankFeeEnabled(false)
             }}
             className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
               txType === 'ingreso' ? 'text-emerald-700' : 'text-white/80 hover:text-white'
@@ -512,6 +588,7 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
             onClick={() => {
               setTxType('divisas')
               setIsPagoMovil(false)
+              setUsdBankFeeEnabled(false)
             }}
             className={`relative z-10 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
               txType === 'divisas' ? 'text-sky-700' : 'text-white/80 hover:text-white'
@@ -753,6 +830,54 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
               </div>
             </div>
 
+            {txType === 'gasto' && activeIsUsdBank && (
+              <div className="bg-amber-400/[0.08] border border-amber-300/25 rounded-xl px-3.5 py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-amber-200">Comisión bancaria USD</p>
+                    <p className="text-[11px] text-zinc-400">Por defecto 1,5% · Editable por transacción</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUsdBankFeeEnabled((prev) => !prev)}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      usdBankFeeEnabled
+                        ? 'bg-amber-400 text-zinc-950'
+                        : 'bg-white/[0.06] text-zinc-300 border border-white/10'
+                    }`}
+                  >
+                    {usdBankFeeEnabled ? 'Aplicada' : 'Omitir'}
+                  </button>
+                </div>
+
+                {usdBankFeeEnabled && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <label className="text-[11px] text-zinc-300 shrink-0">Porcentaje (%):</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={usdBankFeeInput}
+                      onChange={(e) => {
+                        usdBankFeeEditedRef.current = true
+                        setUsdBankFeeInput(sanitizeDecimalInput(e.target.value))
+                      }}
+                      className="w-24 bg-[#141720] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        usdBankFeeEditedRef.current = false
+                        setUsdBankFeeInput(String(DEFAULT_USD_BANK_FEE_PCT).replace('.', ','))
+                      }}
+                      className="text-[11px] text-amber-300 hover:text-amber-200 underline ml-auto"
+                    >
+                      Restaurar 1,5%
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="min-w-0">
                 <label className="block text-[11px] text-zinc-400 mb-1">Monto ({activeCurrency})</label>
@@ -813,14 +938,20 @@ export default function QuickAdd({ accounts, onSaved }: Props) {
                   Se {txType === 'gasto' ? 'debitará de' : 'sumará en'}{' '}
                   <span className="text-zinc-200">{activeAccount?.name || 'Sin cuenta'}</span>:{' '}
                   <span className="text-zinc-200">
-                    {formatMoney(applyPmPreview ? pmTotalAmount : baseAmountPreview, activeCurrency)}
+                    {formatMoney(finalAmountPreview, activeCurrency)}
                   </span>
                 </p>
                 {applyPmPreview && (
                   <p className="text-amber-300">
                     Pago Móvil {pmKind}: {formatMoney(baseAmountPreview, activeCurrency)} + Comisión{' '}
-                    {pmFeePctLabel} ({formatMoney(pmFeeAmount, activeCurrency)}) = Total{' '}
-                    <strong>{formatMoney(pmTotalAmount, activeCurrency)}</strong>
+                    {pmFeePctLabel} ({formatMoney(pmFeeAmount, activeCurrency)})
+                  </p>
+                )}
+                {applyUsdBankFeePreview && usdFeePctPreview > 0 && (
+                  <p className="text-amber-300">
+                    Comisión banco USD ({usdFeePctPreview.toLocaleString('es-VE')}%): +
+                    {formatMoney(usdFeeAmountPreview, activeCurrency)} · Total:{' '}
+                    <strong>{formatMoney(finalAmountPreview, activeCurrency)}</strong>
                   </p>
                 )}
               </div>
