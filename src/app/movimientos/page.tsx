@@ -21,6 +21,11 @@ interface ParsedNoteMeta {
   feeAmount: number
   totalAmount: number
   pmCurrency: Currency | null
+  isUsdBankFee: boolean
+  usdFeePct: number
+  usdFeeBase: number
+  usdFeeAmount: number
+  usdFeeTotal: number
   isFxPurchase: boolean
   fxKind: FxPurchaseKind
   fxFeePctLabel: string
@@ -121,6 +126,14 @@ function parseTransactionNote(
     fxDstName: '',
   }
 
+  const emptyUsdFee = {
+    isUsdBankFee: false,
+    usdFeePct: 0,
+    usdFeeBase: fallbackAmount,
+    usdFeeAmount: 0,
+    usdFeeTotal: fallbackAmount,
+  }
+
   if (!rawNote) {
     return {
       isPagoMovil: false,
@@ -130,6 +143,7 @@ function parseTransactionNote(
       feeAmount: 0,
       totalAmount: fallbackAmount,
       pmCurrency: null,
+      ...emptyUsdFee,
       ...emptyFx,
       concept: '',
       rawPrefix: '',
@@ -157,6 +171,7 @@ function parseTransactionNote(
       feeAmount: 0,
       totalAmount: fallbackAmount,
       pmCurrency: null,
+      ...emptyUsdFee,
       isFxPurchase: true,
       fxKind: kind,
       fxFeePctLabel: fxMeta.pct,
@@ -173,64 +188,79 @@ function parseTransactionNote(
     }
   }
 
+  const tagMatches = Array.from(rawNote.matchAll(/\[(?:PM|USD_FEE)\|[^\]]*\]/gi))
+  const rawPrefix = tagMatches.map((m) => m[0]).join('')
+  const concept = rawNote
+    .replace(/\[(?:PM|USD_FEE)\|[^\]]*\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  let isPagoMovil = false
+  let pmKind: PagoMovilKind = 'P2P'
+  let feePctLabel = '0,3%'
+  let baseAmount = fallbackAmount
+  let feeAmount = 0
+  let totalAmount = fallbackAmount
+  let pmCurrency: Currency | null = null
+
   const pmNewMatch = rawNote.match(
-    /^(\[PM\|kind=(P2P|P2C)\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\])\s*(.*)$/i
+    /\[PM\|kind=(P2P|P2C)\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\]/i
+  )
+  const pmLegacyMatch = rawNote.match(
+    /\[PM\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\]/i
   )
 
   if (pmNewMatch) {
-    const kind = pmNewMatch[2].toUpperCase() === 'P2C' ? 'P2C' : 'P2P'
-    const base = parseFloat(pmNewMatch[3])
-    const fee = parseFloat(pmNewMatch[4])
-    const total = parseFloat(pmNewMatch[5])
-    const pmCurr = pmNewMatch[6] ? normalizeCurrency(pmNewMatch[6]) : curr
-    return {
-      isPagoMovil: true,
-      pmKind: kind,
-      feePctLabel: kind === 'P2C' ? '1,5%' : '0,3%',
-      baseAmount: isNaN(base) ? fallbackAmount : base,
-      feeAmount: isNaN(fee) ? 0 : fee,
-      totalAmount: isNaN(total) ? fallbackAmount : total,
-      pmCurrency: pmCurr,
-      ...emptyFx,
-      concept: pmNewMatch[7]?.trim() || `Pago Móvil ${kind}`,
-      rawPrefix: pmNewMatch[1],
-    }
+    isPagoMovil = true
+    pmKind = pmNewMatch[2].toUpperCase() === 'P2C' ? 'P2C' : 'P2P'
+    feePctLabel = pmKind === 'P2C' ? '1,5%' : '0,3%'
+    baseAmount = parseFloat(pmNewMatch[3]) || fallbackAmount
+    feeAmount = parseFloat(pmNewMatch[4]) || 0
+    totalAmount = parseFloat(pmNewMatch[5]) || fallbackAmount
+    pmCurrency = pmNewMatch[6] ? normalizeCurrency(pmNewMatch[6]) : curr
+  } else if (pmLegacyMatch) {
+    isPagoMovil = true
+    pmKind = 'P2P'
+    feePctLabel = '0,3%'
+    baseAmount = parseFloat(pmLegacyMatch[1]) || fallbackAmount
+    feeAmount = parseFloat(pmLegacyMatch[2]) || 0
+    totalAmount = parseFloat(pmLegacyMatch[3]) || fallbackAmount
+    pmCurrency = pmLegacyMatch[4] ? normalizeCurrency(pmLegacyMatch[4]) : curr
   }
 
-  const pmLegacyMatch = rawNote.match(
-    /^(\[PM\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)(?:\|curr=([A-Za-z]+))?\])\s*(.*)$/
-  )
+  let isUsdBankFee = false
+  let usdFeePct = 0
+  let usdFeeBase = fallbackAmount
+  let usdFeeAmount = 0
+  let usdFeeTotal = fallbackAmount
 
-  if (pmLegacyMatch) {
-    const base = parseFloat(pmLegacyMatch[2])
-    const fee = parseFloat(pmLegacyMatch[3])
-    const total = parseFloat(pmLegacyMatch[4])
-    const pmCurr = pmLegacyMatch[5] ? normalizeCurrency(pmLegacyMatch[5]) : curr
-    return {
-      isPagoMovil: true,
-      pmKind: 'P2P',
-      feePctLabel: '0,3%',
-      baseAmount: isNaN(base) ? fallbackAmount : base,
-      feeAmount: isNaN(fee) ? 0 : fee,
-      totalAmount: isNaN(total) ? fallbackAmount : total,
-      pmCurrency: pmCurr,
-      ...emptyFx,
-      concept: pmLegacyMatch[6]?.trim() || 'Pago Móvil P2P',
-      rawPrefix: pmLegacyMatch[1],
-    }
+  const usdFeeMatch = rawNote.match(
+    /\[USD_FEE\|pct=([\d.]+)\|base=([\d.]+)\|fee=([\d.]+)\|total=([\d.]+)\]/i
+  )
+  if (usdFeeMatch) {
+    isUsdBankFee = true
+    usdFeePct = parseFloat(usdFeeMatch[1]) || 0
+    usdFeeBase = parseFloat(usdFeeMatch[2]) || fallbackAmount
+    usdFeeAmount = parseFloat(usdFeeMatch[3]) || 0
+    usdFeeTotal = parseFloat(usdFeeMatch[4]) || fallbackAmount
   }
 
   return {
-    isPagoMovil: false,
-    pmKind: 'P2P',
-    feePctLabel: '0,3%',
-    baseAmount: fallbackAmount,
-    feeAmount: 0,
-    totalAmount: fallbackAmount,
-    pmCurrency: null,
+    isPagoMovil,
+    pmKind,
+    feePctLabel,
+    baseAmount,
+    feeAmount,
+    totalAmount,
+    pmCurrency,
+    isUsdBankFee,
+    usdFeePct,
+    usdFeeBase,
+    usdFeeAmount,
+    usdFeeTotal,
     ...emptyFx,
-    concept: rawNote.trim(),
-    rawPrefix: '',
+    concept: concept || (isPagoMovil ? `Pago Móvil ${pmKind}` : ''),
+    rawPrefix,
   }
 }
 
@@ -798,6 +828,14 @@ export default function Movimientos() {
                               </span>
                             </>
                           )}
+                          {meta.isUsdBankFee && (
+                            <>
+                              <span className="shrink-0">•</span>
+                              <span className="whitespace-nowrap font-medium text-amber-300 truncate">
+                                Com. {meta.usdFeePct.toLocaleString('es-VE')}%
+                              </span>
+                            </>
+                          )}
                           {meta.isFxPurchase && (
                             <>
                               <span className="shrink-0">•</span>
@@ -826,6 +864,31 @@ export default function Movimientos() {
                               <p className="text-zinc-400">Total</p>
                               <p className="text-white font-medium truncate">
                                 {formatMoney(meta.totalAmount, displayCurr)}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {meta.isUsdBankFee && !meta.isPagoMovil && (
+                          <div className="grid grid-cols-3 gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-[11px] tabular-nums">
+                            <div className="min-w-0">
+                              <p className="text-zinc-400">Monto</p>
+                              <p className="text-zinc-100 font-medium truncate">
+                                {formatMoney(meta.usdFeeBase, curr)}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-amber-300/90">
+                                Com. ({meta.usdFeePct.toLocaleString('es-VE')}%)
+                              </p>
+                              <p className="text-amber-300 font-medium truncate">
+                                {formatMoney(meta.usdFeeAmount, curr)}
+                              </p>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <p className="text-zinc-400">Total</p>
+                              <p className="text-white font-medium truncate">
+                                {formatMoney(meta.usdFeeTotal, curr)}
                               </p>
                             </div>
                           </div>
